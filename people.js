@@ -58,14 +58,15 @@ async function readModels(file) {
 // polished hardware, indicator lenses, eyes, brows, stubble and screens.
 const actorVertex = /* glsl */ `
 attribute vec4 rig;    // limb, surface type, lid travel, jaw travel
-attribute vec4 motion; // seed, stride amplitude, gesture, speech
-attribute vec4 glance; // head yaw, elevation, gait phase, seated
+attribute vec4 motion; // seed, stride amplitude, gesture, speech or port sole yaw
+attribute vec4 glance; // head yaw, elevation, gait phase, seated or starboard sole yaw
 attribute vec3 jacket;
 attribute vec3 denim;
 attribute vec4 strideLegs;  // hip and knee angles for each side
+attribute vec4 plant; // ankle x offsets, cornering lean, pelvis swing
 attribute vec4 strideBody;  // ankle rotations, pelvis rise, forward lean
 uniform float suitTime;
-varying float finish;
+varying float fleeing; varying float finish;
 varying vec3 localPoint;
 
 mat2 orbit(float angle) {
@@ -76,22 +77,23 @@ mat2 orbit(float angle) {
 void animateActor(inout vec3 p, inout vec3 n) {
   if (rig.x==9.) return;
   float seed = motion.x;
-  float gait = motion.y, action = motion.z, seated = min(glance.w,1.);
+  float gait = motion.y, action = motion.z, seated = action>=6. ? 0. : min(glance.w,1.);
   float t = suitTime;
   float rhythm = glance.z;
   float breath = sin(t*(1.42+.2*cos(seed))+seed);
   float side = sign(p.x);
   bool escaping = action>=6.;
   bool crouched = action==8.;
-  float drive = side*cos(rhythm+.81);
+  // The heel, elbow, scapula and ribs pass their extrema in sequence.
+  float drive = side*cos(rhythm+.96);
   float walk = side*sin(rhythm)*gait;
   float bob = gait*.019*cos(2.*rhythm) + .004*breath;
   float weight = sin(t*.71 + seed)*.009 + gait*.016*cos(rhythm);
   float tilt = .016*sin(seed*2.1+t*.68);
   if (escaping) {
     bob=strideBody.z;
-    weight=.016*sin(rhythm+.44)+.007*breath;
-    tilt=.034*sin(rhythm);
+    weight=crouched ? .007*breath : .024*cos(rhythm-.48);
+    tilt=crouched ? .012*breath : .012*cos(rhythm-.12);
   }
   bool gear=fract(seed*.519)<.49;
   if (rig.x==6. && !gear) {
@@ -104,7 +106,7 @@ void animateActor(inout vec3 p, inout vec3 n) {
       p.y+=.0033*(1.-smoothstep(.006,.041,abs(p.x)));
     }
     float sprint = smoothstep(.7,1.,gait);
-    float talk = motion.w;
+    float talk = escaping ? 0. : motion.w;
     float blink = pow(max(0.,cos(t*(1.239+.29*cos(seed))+seed+.4*sin(t*.85+seed))),298.);
     float nod = talk*(.039*sin(t*7.)+.017*sin(t*12.));
     float voice = talk*(.15+.64*abs(sin(t*14.+seed))+.18*sin(t*27.));
@@ -120,7 +122,7 @@ void animateActor(inout vec3 p, inout vec3 n) {
     vec3 restHead=p;
     vec3 pivot = vec3(0.,1.565,.015);
     p -= pivot;
-    float headDamping = escaping ? (-.78*strideBody.w + .028*sin(rhythm*2.)) : sprint*.08;
+    float headDamping = escaping ? (-.79*strideBody.w - .013*cos(2.*rhythm-.7)) : sprint*.08;
     mat2 pitch=orbit(-glance.y+nod+.022*breath+headDamping);
     mat2 yaw=orbit(-glance.x+.07*sin(t*.97+seed)+.018*sin(t*3.+seed));
     mat2 roll=orbit(tilt*2.+.022*sin(seed));
@@ -139,23 +141,27 @@ void animateActor(inout vec3 p, inout vec3 n) {
     if(escaping) {
       // Counter-swing at the shoulders. Elbows stay bent so the hands
       // accelerate through the middle of the stroke and clear the chest.
-      float pump = (.69+.07*cos(seed))*gait;
-      lift = .092+pump*drive;
-      bend = -1.33+.22*drive-.092*sin(rhythm*side);
-      spread = (.055+.03*sin(seed))*side;
-      inward = (.16-.17*drive)*side;
+      float asymmetry=.054*sin(seed*3.)*side;
+      float pump=(.702+.094*cos(seed)+asymmetry)*gait;
+      float lag = side*sin(rhythm+.96);
+      lift=.032+asymmetry+pump*drive+.032*sin(2.*rhythm+.4);
+      bend=-1.29+.118*drive+.157*lag-.072*cos(seed*.63);
+      spread=(.069+.039*sin(seed)+.039*drive)*side;
+      inward=(.107-.15*drive-.083*lag)*side;
       bool shelter = crouched || (action==7. && side*sign(cos(seed))>0.);
       if (shelter) {
         float flinch=.06*sin(seed+3.4*t)+.027*sin(rhythm*2.);
         lift=-1.62+flinch+(crouched?.05*side:0.);
         bend=-1.98+.034*breath+.065*side;
-        spread=.24*side;
-        inward=.25*side;
+        spread=.193*side;
+        inward=.302*side;
       } else if (rig.y==5.) {
-        float curl=1.-smoothstep(.755,.83,p.y);
-        p.y+=.053*curl;
-        p.x-=(.017-.005*curl)*side*curl;
-        p.z=mix(p.z,.075+.58*(p.z-.075),curl);
+        float grip=.87+.12*cos(seed)+.05*drive;
+        float curl=(1.-smoothstep(.746,.826,p.y))*grip;
+        float tips=1.-smoothstep(.729,.817,p.y);
+        p.y+=.093*curl;
+        p.x-=(.019-.014*tips)*side*curl;
+        p.z=mix(p.z,.077+.48*(p.z-.077),curl);
       }
     } else if(action==5. && side>0.) {
         // Briefing: show the ignition cartridge, offer it, then lower the wrist.
@@ -187,6 +193,14 @@ void animateActor(inout vec3 p, inout vec3 n) {
         inward = (.112+.13*sin(t*.75+seed*side))*side;
       }
     }
+    if(escaping && !crouched && !(action==7. && side*sign(cos(seed))>0.)) {
+      // The hand continues after the elbow reverses direction.
+      float flex=(1.-smoothstep(.842,.98,p.y))*(.105*side*sin(rhythm+.22)-.075);
+      mat2 wrist=orbit(flex);
+      p.yz-=vec2(.905,.051);
+      p.yz=wrist*p.yz; n.yz=wrist*n.yz;
+      p.yz+=vec2(.905,.051);
+    }
     float w = 1.-smoothstep(1.09,1.206,p.y);
     vec3 elbow=vec3(.249*side,1.158,-.034);
     mat2 b=orbit(bend*w);
@@ -207,13 +221,19 @@ void animateActor(inout vec3 p, inout vec3 n) {
     if (escaping) {
       // Articulate the foot in ankle space before applying the parent joints.
       float ankle = side>0. ? strideBody.x : strideBody.y;
-      mat2 sole=orbit(ankle*(1.-smoothstep(.078,.17,p.y)));
+      float boot=1.-smoothstep(.098,.192,p.y);
+      // Counter-rotate boot as the body pivots above the planted toe.
+      mat2 yaw=orbit(-(side>0. ? motion.w : glance.w)*boot);
+      p.x-=side*.139;
+      p.xz=yaw*p.xz; n.xz=yaw*n.xz;
+      p.x+=side*.139;
+      mat2 sole=orbit(ankle*boot);
       p.y-=.085;
       p.yz=sole*p.yz; n.yz=sole*n.yz;
       p.y+=.085;
     }
-    float k = 1.-smoothstep(.413,.544,p.y);
-    float h = 1.-smoothstep(.788,.996,p.y);
+    float k = 1.-smoothstep(.411,.56,position.y);
+    float h = 1.-smoothstep(.752,.986,position.y);
     mat2 bend=orbit(mix(knee,1.39,seated)*k);
     mat2 torso=orbit(mix(stride,-1.57,seated)*h);
     p.yz-=vec2(.48,.013);
@@ -225,13 +245,40 @@ void animateActor(inout vec3 p, inout vec3 n) {
     if(glance.w>1.5)p.y -= (.138+.18*position.z)*(1.-smoothstep(.13,.57,position.y));
   }
   float upper=smoothstep(.78,1.27,p.y);
-  if (escaping && rig.x!=3.) {
-    mat2 lean=orbit(strideBody.w*smoothstep(.86,1.09,p.y));
-    p.y-=.914;
-    p.yz=lean*p.yz; n.yz=lean*n.yz;
-    p.y+=.914;
+  if(escaping) {
+    // Rotate the rib cage relative to the hips. The arms travel with
+    // the shoulders even when an elbow has dropped below the ribs.
+    float torso = rig.x==2. ? 1. : smoothstep(.925,1.38,position.y);
+    float yaw = mix(plant.w,-gait*.165*cos(rhythm+.68),torso);
+    if(rig.x==3.) {
+      float foot=1.-smoothstep(.105,.888,position.y);
+      float correction=side>0. ? plant.x : plant.y;
+      p.x+=correction*foot+weight*(1.-foot);
+      p.z+=side*.096*yaw*(1.-foot);
+    } else {
+      float head=smoothstep(1.525,1.61,position.y);
+      mat2 swing=orbit(yaw*(1.-.81*head));
+      p.xz=swing*p.xz; n.xz=swing*n.xz;
+      mat2 lean=orbit(strideBody.w*(rig.x==2. ? 1. : smoothstep(.86,1.09,position.y)));
+      mat2 bank=orbit(plant.z-.036*gait*cos(rhythm-.83)*(1.-.64*head));
+      p.y-=.914;
+      p.yz=lean*p.yz; n.yz=lean*n.yz;
+      p.xy=bank*p.xy; n.xy=bank*n.xy;
+      p.y+=.914;
+      p.x+=weight;
+      p.z+=.006*breath*torso;
+      // Spine absorbs the impact before the head follows.
+      p.y-=.16*(bob+.071)*torso;
+      if(rig.x==0. && position.z<-.126) {
+        float pack=smoothstep(.126,.192,-position.z);
+        p.y+=.012*pack*sin(rhythm*2.-1.1);
+        p.z+=.006*pack*cos(rhythm*2.+.25);
+      }
+    }
+    p.y+=bob;
+    return;
   }
-  p.y += escaping ? bob : bob*smoothstep(.08,.90,p.y);
+  p.y += bob*smoothstep(.08,.90,p.y);
   p.x += weight*upper;
   p.z += .003*breath*upper;
   mat2 turn=orbit((.036*sin(t*.56+seed)-gait*.134*cos(rhythm+.81))*upper);
@@ -262,6 +309,7 @@ function actorMaterial(atlas, clock) {
         vec3 actorPoint = position;
         localPoint = position;
         finish = rig.y;
+        fleeing=step(6.,motion.z);
         if (rig.y==1.) vColor.rgb *= jacket;
         if (rig.y==2.) vColor.rgb *= denim;
         if (rig.y==3.) vColor.rgb *= mix(denim,jacket,.28);
@@ -282,7 +330,7 @@ function actorMaterial(atlas, clock) {
         )
         .replace('#include <begin_vertex>', 'vec3 transformed = actorPoint;')
     shader.fragmentShader =
-      'varying float finish; varying vec3 localPoint;\n' +
+      'varying float fleeing; varying float finish; varying vec3 localPoint;\n' +
       shader.fragmentShader
         .replace(
           '#include <metalnessmap_fragment>',
@@ -334,6 +382,15 @@ function actorMaterial(atlas, clock) {
         } else if(finish==8.) {
           outgoingLight += vec3(.17,.18,.19)*edge*edge;
         }
+        if (fleeing>.5) {
+          // Warm rim from the smoky sun, cooler bounce from the pavement.
+          // A restrained edge keeps overlapping dark coats legible.
+          float up=smoothstep(.081,1.52,localPoint.y);
+          float lightWrap=edge*edge*(.31+.69*up)*(1.-.65*smoothstep(.13,.74,fwidth(edge)));
+          outgoingLight+=vec3(.113,.056,.032)*lightWrap;
+          outgoingLight+=(diffuseColor.rgb*.093+vec3(.005,.007,.011))*(.28+.72*up);
+          if(finish==5.) outgoingLight+=diffuseColor.rgb*vec3(.125,.089,.075);
+        }
         #include <opaque_fragment>
       `,
         )
@@ -356,6 +413,7 @@ class CastBatch {
       ['denim', 3],
       ['strideLegs', 4],
       ['strideBody', 4],
+      ['plant', 4],
     ]) {
       const attr = new THREE.InstancedBufferAttribute(new Float32Array(count * size), size)
       attr.setUsage(THREE.DynamicDrawUsage)
@@ -384,6 +442,7 @@ class CastBatch {
       this.denim,
       this.strideLegs,
       this.strideBody,
+      this.plant,
     ])
       attr.needsUpdate = true
   }
@@ -437,11 +496,20 @@ function makePopulation() {
           x: side * ([1.997, 2.813, 3.65][lane] + (rand() - 0.5) * 0.037),
           swivel: 0.072 + rand() * 0.04,
           dodge: [0.12, 0.282, 0.473][lane],
-          stride: 1.995 + rand() * 0.248 + 0.052 * (2 - lane),
-          gait: 0.9 + 0.12 * rand(),
+          // A shorter runner takes more steps, with less extension on each.
+          stride: ([2.554, 2.389, 2.263][lane] + (rand() - 0.5) * 0.259) / Math.sqrt(height),
+          recovery: 0.86 + 0.158 * (speed - 3.23) + 0.062 * Math.sin(seed),
+          frameX: 0,
+          frameZ: 0,
+          frameTime: 0,
+          frameSin: 0,
+          frameCos: 1,
+          bank: 0,
+          lod: -1,
+          gait: 0.846 + 0.168 * rand() + 0.044 * (speed - 3.23),
           pose: shield ? 7 : 6,
           pitch: -0.144 + rand() * 0.185,
-          lean: 0.165 + 0.123 * rand() + (shield ? 0.081 : 0),
+          lean: 0.135 + 0.115 * rand() + (shield ? 0.073 : 0),
         })
         z += 1.69 + 1.47 * rand() + (rand() < 0.111 ? 1.75 : 0)
       }
@@ -486,72 +554,160 @@ function evade(z, side) {
   return Math.exp(-0.185 * distance * distance)
 }
 
-// Foot path in the sagittal plane. During stance the foot moves backwards
-// at the actor's world speed. Heel lift, toe-off and swing are separate arcs.
-// Keyframes hold cycle, fore/aft fraction of a stride, height, toe angle.
+// One cycle per pair of steps. The first and last keys are analytic
+// toe-off and heel-strike targets, so even a short stride has continuous
+// velocity. Interior keys are phase, fore/aft, height, pitch and their
+// first derivatives, measured in metres and radians per full cycle.
 const swingPath = [
-  [0.3, -0.175, 0.17, 0.49],
-  [0.4, -0.244, 0.382, 0.98],
-  [0.477, -0.234, 0.554, 1.18],
-  [0.562, -0.151, 0.567, 1.03],
-  [0.675, 0.008, 0.42, 0.55],
-  [0.8, 0.143, 0.244, 0.1],
-  [0.886, 0.183, 0.143, -0.11],
-  [0.956, 0.164, 0.102, -0.12],
-  [1, 0.125, 0.088, 0],
+  [0.265, 0, 0, 0, 0, 0, 0],
+  [0.389, -0.515, 0.37, 1.102, -0.46, 1.95, 3.28],
+  [0.483, -0.483, 0.518, 1.29, 1.19, 1.076, 0.31],
+  [0.555, -0.33, 0.546, 1.178, 2.907, -0.435, -3.18],
+  [0.651, -0.038, 0.438, 0.714, 2.914, -1.445, -5.92],
+  [0.738, 0.177, 0.338, 0.306, 2.192, -1.134, -3.96],
+  [0.813, 0.327, 0.267, 0.01, 1.49, -0.885, -3.04],
+  [0.891, 0.395, 0.187, -0.119, 0.042, -1.304, -0.091],
+  [1, 0, 0.085, 0, 0, 0, 0],
 ]
-function curve(a, b, c, d, w, k) {
-  const span = c[0] - b[0]
-  const t0 = a ? (span * (c[k] - a[k])) / (c[0] - a[0]) : k === 1 ? -span : c[k] - b[k]
-  const t1 = d ? (span * (d[k] - b[k])) / (d[0] - b[0]) : k === 1 ? -span : 0
-  return b[k] + (c[k] - b[k]) * w * w * (3 - 2 * w) + t0 * w * (1 - w) ** 2 - t1 * w * w * (1 - w)
+function curve(v0, v1, slope0, slope1, w, span) {
+  return v0 + (v1 - v0) * w * w * (3 - 2 * w) + span * w * (1 - w) * ((1 - w) * slope0 - w * slope1)
+}
+function ease(x) {
+  x = Math.max(0, Math.min(1, x))
+  return x * x * (3 - 2 * x)
 }
 function placeFoot(batch, index, actor, phase, hip, left) {
-  let z, y, pitch
+  const sign = left ? 1 : -1
+  let z,
+    y,
+    pitch,
+    across = 0,
+    footTurn = 0
   if (actor.pose === 8) {
     z = left ? 0.158 : -0.155
-    y = 0.089
+    y = 0.085
     pitch = 0
-  } else if (phase <= 0.3) {
-    const push = Math.max(0, (phase - 0.165) / 0.135)
-    z = (0.125 - phase) * actor.stride
-    pitch = 0.49 * push * push
-    y = 0.088 + 0.082 * push * push
   } else {
-    let i = 0
-    while (i < 7 && phase > swingPath[i + 1][0]) i++
-    const a = swingPath[i - 1],
-      b = swingPath[i],
-      c = swingPath[i + 1],
-      d = swingPath[i + 2]
-    const w = (phase - b[0]) / (c[0] - b[0])
-    z = curve(a, b, c, d, w, 1) * actor.stride
-    y = curve(a, b, c, d, w, 2)
-    pitch = curve(a, b, c, d, w, 3)
+    const stride = actor.stride
+    const plantPhase = phase > 0.75 ? phase - 1 : phase
+    const dz = (0.098 - plantPhase) * stride
+    // Plant slightly across the direction of travel. Calculate the world
+    // contact on the runner's curved path at mid-stance, then transform it
+    // back to ankle space every frame. The shoe stays put as the hips turn.
+    const lock = phase < 0.75 ? 1 - ease((phase - 0.265) / 0.124) : ease((phase - 0.891) / 0.109)
+    const toe = Math.max(0, Math.min(1, (phase - 0.156) / 0.109))
+    const roll = 0.418 * toe * toe
+    const sin = Math.sin(roll),
+      cos = Math.cos(roll)
+    let forwardCorrection = 0
+    across = sign * (-0.086 + 0.031 * Math.max(0, -Math.cos(phase * 2 * Math.PI)) ** 2)
+    if (lock > 0) {
+      const time = actor.frameTime
+      const deltaZ = dz * actor.height
+      let deltaT = deltaZ / (actor.speed + 0.336 * Math.cos(1.6 * time + actor.seed))
+      const predicted =
+        actor.speed * deltaT +
+        0.21 * (Math.sin(1.6 * (time + deltaT) + actor.seed) - Math.sin(1.6 * time + actor.seed))
+      deltaT += (deltaZ - predicted) / actor.speed
+      const deltaX = actor.x + displacement(actor, actor.frameZ + deltaZ, time + deltaT) - actor.frameX
+      across += (lock * (deltaX * actor.frameCos - deltaZ * actor.frameSin)) / actor.width
+      forwardCorrection = (lock * (deltaX * actor.frameSin + deltaZ * (actor.frameCos - 1))) / actor.height
+      // Evaluate the tangent at the fixed ground anchor rather than
+      // twisting the shoe with the pelvis through a change of direction.
+      const at = actor.frameZ + deltaZ,
+        when = time + deltaT
+      const span = 0.113 * (actor.speed + 0.336 * Math.cos(when * 1.6 + actor.seed))
+      const tangent =
+        (displacement(actor, at + span, when + 0.113) - displacement(actor, at - span, when - 0.113)) /
+        (2 * span)
+      const deltaYaw = lock * (Math.atan(tangent) - actor.frameYaw)
+      const aspect = actor.height / actor.width
+      footTurn = deltaYaw * aspect
+      across += sign * 0.053 * (Math.cos(deltaYaw) - 1)
+      forwardCorrection -= (sign * 0.053 * Math.sin(deltaYaw)) / aspect
+    }
+    const releaseHeight = 0.085 * cos + 0.178 * sin
+    const releaseOffset = 0.085 * sin + 0.178 * (1 - cos)
+    if (phase <= 0.265) {
+      z = dz + releaseOffset
+      pitch = roll
+      y = releaseHeight
+    } else {
+      let i = 0
+      while (phase > swingPath[i + 1][0]) i++
+      const a = swingPath[i],
+        b = swingPath[i + 1],
+        span = b[0] - a[0]
+      const w = (phase - a[0]) / span
+      const start = i === 0,
+        end = b[0] === 1
+      const scale = 1 + 0.206 * (stride - 2.5)
+      const velocity = 0.836 / 0.109
+      z = curve(
+        start ? -0.167 * stride + releaseOffset : a[1] * scale,
+        end ? 0.098 * stride : b[1] * scale,
+        start ? -stride + velocity * releaseHeight : a[4] * scale,
+        end ? -stride : b[4] * scale,
+        w,
+        span,
+      )
+      y = curve(
+        start ? releaseHeight : a[2],
+        b[2],
+        start ? velocity * (0.178 * cos - 0.085 * sin) : a[5],
+        b[5],
+        w,
+        span,
+      )
+      y += (actor.recovery - 1) * 0.166 * ease((phase - 0.304) / 0.154) * (1 - ease((phase - 0.56) / 0.211))
+      pitch = curve(start ? roll : a[3], b[3], start ? velocity : a[6], b[6], w, span)
+    }
+    z += forwardCorrection
   }
-  // Analytic two-segment IK for the femur and shin. The ankle counter-
-  // rotates to hold the sole level while the pelvis passes over the foot.
+  // Soft extension prevents a straight knee from popping backward at
+  // the end of swing. Joint pivots follow the bind pose including the
+  // 13 mm forward displacement of the patella.
   const dy = hip - y,
-    thigh = 0.434,
-    shin = 0.395
-  const angle = Math.acos(
-    Math.max(-0.999, Math.min(0.999, (dy * dy + z * z - thigh * thigh - shin * shin) / (2 * thigh * shin))),
-  )
+    thigh = 0.434195,
+    shin = 0.395214
+  let reach2 = dy * dy + z * z
+  if (reach2 > 0.648) reach2 = 0.648 + 0.031 * (1 - Math.exp((0.648 - reach2) / 0.031))
+  const angle = Math.acos((reach2 - thigh * thigh - shin * shin) / (2 * thigh * shin))
   const swing = Math.atan2(-z, dy) - Math.atan2(shin * Math.sin(angle), thigh + shin * Math.cos(angle))
-  // The bind knee sits 13 mm ahead of the line from hip to ankle.
-  const k = 4 * index + (left ? 0 : 2)
-  batch.strideLegs.array[k] = swing + 0.03
-  batch.strideLegs.array[k + 1] = angle - 0.063
-  batch.strideBody.array[4 * index + (left ? 0 : 1)] = pitch - angle - swing + 0.033
+  const k = 4 * index + (left ? 0 : 2),
+    j = 4 * index + (left ? 0 : 1)
+  batch.strideLegs.array[k] = swing + 0.029945
+  batch.strideLegs.array[k + 1] = angle - 0.062844
+  batch.strideBody.array[j] = pitch - angle - swing + 0.032899
+  batch.plant.array[j] = across
+  // Evacuees have no dialogue or seat flags, so those two channels
+  // carry the foot pivots without adding another vertex attribute.
+  const pivots = left ? batch.motion : batch.glance
+  pivots.array[4 * index + 3] = footTurn
+  if (actor.contact) {
+    // Use the same IK solution for the soft contact at each shoe.
+    const contact = actor.contact,
+      off = left ? 0 : 4
+    const centre = 0.055 + 0.11 * ease(pitch / 0.77)
+    const along = centre * Math.cos(pitch) - 0.083 * Math.sin(pitch)
+    contact[off] = sign * 0.139 + across + centre * Math.sin(footTurn)
+    contact[off + 1] = z + along
+    contact[off + 2] = 1 - ease((y - 0.085 * Math.cos(pitch) - centre * Math.sin(pitch)) / 0.137)
+    contact[off + 3] = footTurn
+  }
 }
 function poseStride(batch, index, actor, rhythm) {
   const cycle = (rhythm / (2 * Math.PI)) % 1
-  const hip =
-    actor.pose === 8 ? 0.582 + 0.017 * Math.sin(actor.seed) : 0.847 - 0.053 * Math.cos(2 * rhythm - 1.8)
+  const still = actor.pose === 8
+  const hip = still
+    ? 0.582 + 0.017 * Math.sin(actor.seed)
+    : 0.843 - (0.034 + 0.005 * Math.cos(actor.seed)) * Math.cos(2 * rhythm - 1.495)
   placeFoot(batch, index, actor, cycle, hip, true)
   placeFoot(batch, index, actor, (cycle + 0.5) % 1, hip, false)
   batch.strideBody.array[index * 4 + 2] = hip - 0.914
-  batch.strideBody.array[index * 4 + 3] = actor.lean + 0.023 * Math.cos(rhythm * 2)
+  batch.strideBody.array[index * 4 + 3] = actor.lean + 0.017 * Math.cos(rhythm * 2 - 0.63)
+  batch.plant.array[index * 4 + 2] = still ? 0 : actor.bank
+  batch.plant.array[index * 4 + 3] = still ? 0 : 0.112 * Math.cos(rhythm + 0.87)
 }
 
 function contactShadows(group, count) {
@@ -598,6 +754,32 @@ function contactShadows(group, count) {
   const mesh = new THREE.InstancedMesh(base, m, count)
   mesh.frustumCulled = false
   mesh.name = 'Contact and projected penumbra'
+  mesh.count = 0
+  group.add(mesh)
+  return mesh
+}
+
+function groundContact(group, count) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 64
+  canvas.height = 64
+  const ctx = canvas.getContext('2d')
+  const shade = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
+  shade.addColorStop(0, 'rgba(0,0,0,.85)')
+  shade.addColorStop(0.52, 'rgba(0,0,0,.48)')
+  shade.addColorStop(1, 'rgba(0,0,0,0)')
+  ctx.fillStyle = shade
+  ctx.fillRect(0, 0, 64, 64)
+  const m = new THREE.MeshBasicMaterial({
+    map: new THREE.CanvasTexture(canvas),
+    transparent: true,
+    depthWrite: false,
+    opacity: 0.78,
+  })
+  const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.23, 0.463).rotateX(-Math.PI / 2), m, count)
+  mesh.name = 'Ground contact • shoe pressure'
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+  mesh.frustumCulled = false
   mesh.count = 0
   group.add(mesh)
   return mesh
@@ -785,6 +967,8 @@ export function createPeople(scene, camera) {
   camera.add(hands)
   const residents = makePopulation()
   const shadow = contactShadows(crowd, residents.length + 13)
+  const soleShadow = groundContact(crowd, residents.length * 2)
+  const contact = new Float32Array(8)
   const transform = new THREE.Object3D()
   const clock = { value: 0 }
   let batches = [],
@@ -903,6 +1087,7 @@ export function createPeople(scene, camera) {
     const chiefDistance = Math.hypot(eye.x + 1.2, eye.z + 61)
     clear(vale)
     shadow.count = 0
+    soleShadow.count = 0
     if (chiefDistance < 29 && (eye.x + 1.2) * heading.x + (eye.z + 61) * heading.z < 1.32) {
       transform.position.set(-1.2, 0, -61)
       transform.rotation.set(0, clamp(yaw, 0.08, 0.69), 0)
@@ -959,10 +1144,32 @@ export function createPeople(scene, camera) {
       if (distance2 > 88 * 88) continue
       const distance = Math.sqrt(distance2)
       if (dx * ox + dz * oz < -1.7 + distance * frustumEdge) continue
-      const lateral = running ? (a.x + displacement(a, z + 0.14, t + 0.14 / a.speed) - x) / 0.14 : 0
-      const yaw = running ? Math.atan(lateral) + 0.047 * Math.sin(t + a.seed) : a.baseAngle
+      let lateral = 0,
+        yaw = a.baseAngle
+      if (running) {
+        // Preview the bend. Centre the torso over the inside leg as
+        // the path arcs round each group sheltering at the kerb.
+        const horizon = 0.163
+        const dz = horizon * (a.speed + 0.336 * Math.cos(t * 1.6 + a.seed))
+        const forward = a.x + displacement(a, z + dz, t + horizon) - x
+        const back = a.x + displacement(a, z - dz, t - horizon) - x
+        lateral = (forward - back) / (2 * dz)
+        yaw = Math.atan(lateral) + 0.019 * Math.sin(t + a.seed)
+        a.frameX = x
+        a.frameZ = z
+        a.frameTime = t
+        a.frameYaw = yaw
+        a.frameSin = Math.sin(yaw)
+        a.frameCos = Math.cos(yaw)
+        a.bank = -0.117 * Math.tanh((forward + back) * 7.2)
+      }
+      // Change topology only after a runner has crossed the whole
+      // hysteresis band. All three meshes consume the identical pose.
       const d = low ? distance * 1.73 : distance
-      const batch = batches[a.type * 3 + (d < 5.7 ? 0 : d < 15.3 ? 1 : 2)]
+      const close = a.lod === 0 ? 6.22 : 5.65
+      const mid = a.lod === 1 ? 16.6 : 15.24
+      a.lod = d < close ? 0 : d < mid ? 1 : 2
+      const batch = batches[a.type * 3 + a.lod]
       const lookBack = running ? Math.max(0, Math.sin(t * 1.52 + a.seed)) ** 7 : 0
       const pitch = running ? a.pitch + 0.16 * lookBack : -0.365 + 0.057 * Math.sin(t * 3.35 + a.seed)
       const glance = running
@@ -971,13 +1178,35 @@ export function createPeople(scene, camera) {
       const rhythm = a.seed + (2 * Math.PI * progress) / (a.stride * a.height)
       transform.position.set(x, 0, z)
       transform.rotation.set(0, yaw, 0)
-      transform.scale.set(a.width, a.height, a.width)
+      transform.scale.set(a.width, a.height, a.height)
       transform.updateMatrix()
+      const contactRange = low ? 9 : 16
+      a.contact = running && distance < contactRange ? contact : null
       batch.add(transform.matrix, a, glance, pitch, rhythm)
+      if (a.contact) {
+        for (let j = 0; j <= 4; j += 4) {
+          const strength = contact[j + 2] * ease((contactRange - distance) * 0.3)
+          if (strength < 0.045) continue
+          const across = contact[j] * a.width,
+            forward = contact[j + 1] * a.height
+          transform.position.set(
+            x + across * a.frameCos + forward * a.frameSin,
+            0.019,
+            z - across * a.frameSin + forward * a.frameCos,
+          )
+          transform.rotation.set(0, yaw + contact[j + 3], 0)
+          const scale = Math.sqrt(strength)
+          transform.scale.set(scale * a.width, 1, scale * a.height)
+          transform.updateMatrix()
+          soleShadow.setMatrixAt(soleShadow.count++, transform.matrix)
+        }
+      }
       if (distance < 47) placeShadow(x, z, a.width, a.height * (running ? 0.86 : 0.51))
     }
     batches.forEach(finish)
     shadow.instanceMatrix.needsUpdate = true
+    soleShadow.visible = soleShadow.count > 0
+    soleShadow.instanceMatrix.needsUpdate = true
   }
   return { crowd, hands, mara, ready, update, setLow }
 }

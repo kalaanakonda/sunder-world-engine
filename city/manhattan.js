@@ -1,3 +1,4 @@
+import { relief, lightField, foundry } from './relief.js'
 import { Batch, V, random, tint, tau } from './build.js'
 import { signs } from './signs.js'
 
@@ -229,7 +230,7 @@ function lobby(b, m, R, x, z, w, d, s, style, k) {
   b.face(m.ink, tint(white, 1.55), wall - s * 2.12, 5.05, z, 7.53, 1.84, (-s * Math.PI) / 2, signs[label])
   if (k < 5) {
     const aw = R(4.6, 7.2),
-      sz = z + d * 0.35
+      sz = z === 9 && s > 0 ? 0.1 : z + d * 0.35
     b.box(m.metal, 0x43494d, wall - s * 0.42, 10.41, sz, 0.82, 6.65, aw)
     b.face(
       m.ink,
@@ -317,7 +318,7 @@ function spireGlass(b, m, x, y, z, w, d, h) {
   b.cylinder(m.light, tint(0xff3317, 6), roof.x, roof.y + 16.7, roof.z, 0.39, 0.77, 8)
 }
 
-function avenue(b, m, R) {
+function avenue(b, m, R, detail, lamps) {
   // Side, block center, frontage, depth, facade family, floors, stepped crown.
   const plan = [
     [-1, 81, 28, 29, 0, 62],
@@ -340,10 +341,11 @@ function avenue(b, m, R) {
       f = 3.56
     const size = n > 15 ? Math.min(style === 1 ? 10 : 16, Math.round(n * 0.41)) : n
     lobby(b, m, R, x, z, w, d, s, style, i >> 1)
+    relief(detail, m, x, z, w, d, s, style, size, i, lamps)
     const color = style === 0 ? 0xdee7f2 : style === 1 ? 0xf4e1cb : 0xfff4dd
     shell(b, m, x, z, w, d, 6.37, size * f, style, color)
     trim(b, m, x, z, w, d, 6.37, size * f, size, style, s)
-    if (style === 1) escape(b, m, x - (s * w) / 2, z + d * (z === 9 ? 0.24 : -0.2), -s, Math.min(9, size), f)
+    if (style === 1) escape(b, m, x - (s * w) / 2, z + d * (z === 9 ? 0.034 : -0.2), -s, Math.min(9, size), f)
     let y = 6.37 + size * f
     const upper = style === 1 ? (s > 0 ? 0 : 2) : style
     let remaining = n - size
@@ -380,6 +382,15 @@ function avenue(b, m, R) {
       }
       y += floors * f
     }
+    const top = spire ? y + 60 : n >= 30 ? y + n * 0.58 + 17 : y + 13
+    lamps.add(
+      x + (spire ? 0 : 0.19 * w),
+      top,
+      z - (spire ? 0 : 0.14 * d),
+      tint(0xff381b, 6.9),
+      9.3,
+      3.27 + 0.41 * (i % 4),
+    )
     if (spire) crown(b, m, x, y, z, w * 0.94, d * 0.97, 36)
     else if (n >= 30) spireGlass(b, m, x, y, z, w, d, n * 0.58)
     else rooftop(b, m, R, x, z, w, d, y, style, true)
@@ -681,7 +692,11 @@ function coastline(b, m) {
 export function boroughs(group, m) {
   const R = random(93171)
   const street = new Batch('Seventh Avenue • facades', group)
-  avenue(street, m, R)
+  const lamps = lightField(group)
+  const detail = new Batch('Commercial district • street elevations', group)
+  avenue(street, m, R, detail, lamps)
+  foundry(street, m, lamps)
+  detail.finish(false, true)
   // Low, warm sunlight enters through the avenue and the cross streets.
   street.finish(false, true)
   const inner = new Batch('Lower Manhattan', group),
@@ -777,7 +792,17 @@ export function boroughs(group, m) {
               const finish = m.farSide[Math.floor(Math.abs(ax * 0.41 + az * 0.007)) % 3]
               batch.box(finish, c, ax, h / 2, az, w, h, d)
               if (h > 72) batch.box(finish, c, ax, h + 8, az, w * 0.65, 16, d * 0.78)
-            } else skyline(batch, m, R, ax, az, w, d, h, radius < 277)
+            } else {
+              skyline(batch, m, R, ax, az, w, d, h, radius < 277)
+              if (h > 52 && radius < 488) {
+                const k = 1 + Math.abs(Math.sin(ax * 34.8 + az * 11.7))
+                const t = h + (h > 165 && radius < 277 ? 39 + h * 0.036 : 8.2)
+                lamps.add(ax, t, az, tint(0xff3723, 6.42), 10.8 * k, k * 2.67)
+                lamps.add(ax + 0.26 * w, h + 2.7, az - 0.29 * d, tint(0x83d8ff, 3.15), 4.26 * k)
+                batch.box(m.simple, 0x505358, ax, (h + t) * 0.5, az, 0.365, t - h, 0.365)
+                batch.box(m.light, tint(0xff321c, 5.28), ax, t, az, 0.574, 0.8, 0.574)
+              }
+            }
           }
       }
     }
@@ -804,11 +829,14 @@ export function boroughs(group, m) {
   suspension(outer, m, 1219, 179, 0.19, 423)
   suspension(outer, m, -1240, 890, -0.23, 471)
 
+  const glow = lamps.finish()
   const innerG = inner.finish(false, false),
     outerG = outer.finish(false, false),
     farG = far.finish(false, false)
   return {
-    update(y) {
+    update(y, t) {
+      glow(t, y)
+      detail.group.visible = y < 128
       street.group.visible = y < 1360
       innerG.visible = true
       outerG.visible = y > 27

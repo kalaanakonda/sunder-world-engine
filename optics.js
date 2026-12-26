@@ -1,3 +1,4 @@
+import { temporal } from './temporal.js'
 import * as T from 'three'
 import { V, clamp, sm } from './kit.js'
 const vertex = `varying vec2 uv0;
@@ -15,7 +16,7 @@ void main(){
 const final = `
 varying vec2 uv0;
 uniform sampler2D source, depthMap, b0,b1,b2,b3,b4;
-uniform float warp,wave,pulse,time,fire,shake,chrom,boost,fade,night,flame,low;
+uniform float fxaa,dusk,warp,wave,pulse,time,fire,shake,chrom,boost,fade,night,flame,low;
 uniform vec2 px,planes;
 uniform vec3 lightPos;
 float grain(vec2 p) {return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
@@ -39,14 +40,20 @@ float occlusion(vec2 p,float z,float jitter){
  return 1.-.055*a;
 }
 vec3 aa(vec2 p,vec3 c){
- vec3 a=texture2D(source,p+vec2(px.x,0.)).rgb,b=texture2D(source,p-vec2(px.x,0.)).rgb;
- vec3 d=texture2D(source,p+vec2(0.,px.y)).rgb,e=texture2D(source,p-vec2(0.,px.y)).rgb;
- vec3 avg=(a+b+d+e)*.25;
- vec2 g=vec2(lum(a-b),lum(d-e));float k=length(g);
- float edge=smoothstep(.04,.28,k/(lum(c)+.18));
- vec2 dir=vec2(-g.y,g.x)/(k+.0001)*px;
- vec3 smoothC=.5*(texture2D(source,p+dir*.63).rgb+texture2D(source,p-dir*.63).rgb);
- return max(vec3(0.),mix(c+(c-avg)*.135,smoothC,.68*edge));
+ float a=lum(texture2D(source,p+px*vec2(-1,-1)).rgb);
+ float b=lum(texture2D(source,p+px*vec2(1,-1)).rgb);
+ float d=lum(texture2D(source,p+px*vec2(-1,1)).rgb);
+ float e=lum(texture2D(source,p+px*vec2(1,1)).rgb);
+ float mn=min(lum(c),min(min(a,b),min(d,e)));
+ float mx=max(lum(c),max(max(a,b),max(d,e)));
+ if(mx-mn<max(.015,.085*mx))return c;
+ vec2 dir=vec2(d+e-a-b,a+d-b-e);
+ float reduce=max(.0078125,(a+b+d+e)*.03125);
+ dir=clamp(dir/(min(abs(dir.x),abs(dir.y))+reduce),-7.,7.)*px;
+ vec3 inner=.5*(texture2D(source,p-dir/6.).rgb+texture2D(source,p+dir/6.).rgb);
+ vec3 outer=.5*inner+.25*(texture2D(source,p-dir*.5).rgb+texture2D(source,p+dir*.5).rgb);
+ float l=lum(outer);
+ return (l<mn||l>mx)?inner:outer;
 }
 void main(){
  vec2 p=uv0, v=p-.5;
@@ -70,7 +77,7 @@ void main(){
  }
  p=clamp(.5+v,.001,.999);
  vec3 c=texture2D(source,p).rgb;
- if(low<.5)c=aa(p,c);
+ if(fxaa>.5)c=aa(p,c);
  float z=viewD(p);
  vec2 delta=v*(.0016+.018*chrom)*edge;
  vec3 col=vec3(texture2D(source,p+delta).r,c.g,texture2D(source,p-delta).b);
@@ -104,6 +111,14 @@ void main(){
   c+=sky*warp*warp*vec3(.28,.82,2.)*(rays*7.+.11+exp(-radial*13.)*1.8);
  }
  c+=vec3(.51,.83,1.)*(pulse*pulse*(.4+exp(-radial*4.)*2.)+shock*.24);
+ if(dusk>.001){
+   float nearHaze=smoothstep(4.,36.,z);
+   float smoke=n2(p*vec2(8.,5.)-time*vec2(.091,.12)+n2(p*16.-time*.24)*.52);
+   float scatter=nearHaze*smoke*.09;
+   vec3 amber=vec3(.325,.133,.059);
+   vec3 warm=mix(c,amber,scatter)+bloom*vec3(.31,.215,.17);
+   c=mix(c,warm,dusk);
+ }
  c*=1.-.29*smoothstep(.24,.75,r);
  gl_FragColor=vec4(c,1.);
  #include <tonemapping_fragment>
@@ -112,6 +127,7 @@ void main(){
  outC=mix(vec3(lum(outC)),outC,.96);
  outC+=vec3(-.006,.009,.02)*(1.-smoothstep(.05,.58,lum(outC)));
  outC+=vec3(.016,.003,-.009)*smoothstep(.45,.93,lum(outC));
+ outC=mix(outC,clamp((outC-.34)*1.07+.34,0.,1.),dusk*.76);
  outC+=.019*(grain(gl_FragCoord.xy+fract(time)*97.)-.5);
  gl_FragColor=vec4(outC*fade,1.);
 }`
@@ -140,6 +156,7 @@ export function optics(renderer) {
     fire: 0,
     shake: 0,
     boost: 0,
+    dusk: 0,
     warp: 0,
     pulse: 0,
     wave: -1,
@@ -148,11 +165,10 @@ export function optics(renderer) {
     flame: 0,
     night: 0,
     low: 0,
+    fxaa: 1,
     px: new T.Vector2(),
     planes: new T.Vector2(),
     lightPos: V(),
-    engine: V(),
-    jets: [V(), V(), V(), V()],
   })
   const du = wrap({ inputTex: null, px: new T.Vector2(), threshold: 0 })
   const make = (fragmentShader, uniforms) =>
@@ -165,8 +181,22 @@ export function optics(renderer) {
     })
   let blur = make(down, du),
     finish = make(final, u)
-  function resize(w, h, low) {
-    main.setSize(w, h)
+  const accumulation = temporal(renderer, options, quad, cam, vertex)
+  let temporalMode = false
+  const gl = renderer.getContext()
+  const supported = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES)
+  const samples = Math.max(0, ...Array.from(supported || []).filter((v) => v <= 4))
+  function resize(w, h, low, method = 'FXAA') {
+    const count = method === 'MSAA' ? samples : 0
+    if (main.samples !== count) {
+      main.dispose()
+      main.samples = count
+    }
+    temporalMode = method === 'TAA' || method === 'TAAU'
+    u.fxaa.value = +(method === 'FXAA' || (!samples && method === 'MSAA'))
+    const k = method === 'TAAU' ? 0.72 : 1
+    main.setSize(Math.round(w * k), Math.round(h * k))
+    accumulation.resize(temporalMode ? w : 2, temporalMode ? h : 2)
     u.low.value = +low
     u.px.value.set(1 / w, 1 / h)
     for (let a of chain) {
@@ -176,14 +206,17 @@ export function optics(renderer) {
     }
   }
   function render(scene, camera, t, fx) {
+    if (temporalMode) accumulation.begin(camera, main)
     renderer.setRenderTarget(main)
     renderer.render(scene, camera)
-    let rt = main
+    const resolved = temporalMode ? accumulation.finish(camera, main) : main
+    u.source.value = resolved.texture
+    let rt = resolved
     quad.material = blur
     for (let a of chain) {
       du.inputTex.value = rt.texture
       du.px.value.set(1 / rt.width, 1 / rt.height)
-      du.threshold.value = +(rt === main)
+      du.threshold.value = +(rt === resolved)
       renderer.setRenderTarget(a)
       renderer.render(quad, cam)
       rt = a
@@ -195,11 +228,9 @@ export function optics(renderer) {
       on = l.dot(camera.getWorldDirection(V()))
     l.multiplyScalar(500).add(camera.position).project(camera)
     u.lightPos.value.set(0.5 + l.x * 0.5, 0.5 + l.y * 0.5, sm(0.42, 0.9, on) * (1 - u.night.value))
-    let e = V(0, 13.8, -27).project(camera)
-    u.engine.value.set(0.5 + e.x * 0.5, 0.5 + e.y * 0.5, 1)
     quad.material = finish
     renderer.setRenderTarget(null)
     renderer.render(quad, cam)
   }
-  return { resize, render }
+  return { resize, render, samples, reset: accumulation.reset }
 }

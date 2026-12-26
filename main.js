@@ -1,11 +1,14 @@
+import { escort } from './escort.js'
+import { reflections } from './reflections.js'
 import * as T from 'three'
 import { V, pi, clamp, mix, sm } from './kit.js'
 import { createCity } from './city.js'
 import { createPeople } from './people.js'
-import { createSky } from './sky.js'
+import { createSky, planetElevation } from './sky.js'
 import { bakeLight } from './irradiance.js'
 import { optics } from './optics.js'
 import { interior } from './interior.js'
+import { incursion } from './incursion.js'
 import { barrage } from './barrage.js'
 import { launchSite } from './vehicle.js'
 import { missionControl } from './mission-control.js'
@@ -24,14 +27,34 @@ const show = (o, b) => {
 }
 const audio = mixer(),
   input = controls(canvas, ui)
-let ready = false,
+let method = touch ? 'FXAA' : 'TAA',
+  ready = false,
   began = false,
   active = false,
   done = false,
   quality = 0,
   resScale = 1
-let command, scene, camera, renderer, sky, city, people, post, site, cabin, abyss, volley, hemi, sun
-let flightYaw = 0,
+let wing,
+  mirror,
+  command,
+  scene,
+  camera,
+  renderer,
+  sky,
+  city,
+  people,
+  post,
+  site,
+  cabin,
+  abyss,
+  armada,
+  volley,
+  hemi,
+  sun
+let gaze = 0,
+  tremor = 0,
+  flashLamp,
+  flightYaw = 0,
   time = 0,
   zoom = 0,
   phase = 'street',
@@ -40,7 +63,7 @@ let flightYaw = 0,
   speed = 0,
   steps = 0,
   look = 0,
-  pitch = 0.26,
+  pitch = 0.315,
   roll = 0,
   fade = 1,
   power = 0,
@@ -104,6 +127,7 @@ function at(id, when, fn) {
   once(id, age >= when, fn)
 }
 function change(next) {
+  post.reset()
   warp = pulse = 0
   phase = next
   age = 0
@@ -116,11 +140,16 @@ function change(next) {
   if (people.hands.parent !== (flight ? cabin.root : camera)) (flight ? cabin.root : camera).add(people.hands)
   cabin.root.visible = flight
   if (next === 'street') {
+    volley.reset()
+    city.damage.reset()
+    gaze = 0
+    tremor = 0
+    flashLamp.intensity = 0
     x = 0
     y = 1.7
     z = 42
     look = 0
-    pitch = 0.26
+    pitch = 0.315
     speed = steps = zoom = 0
     aimX = aimY = err = 0
     roll = 0
@@ -209,16 +238,37 @@ function stepWalk(dt, act) {
   steps += speed * dt * 2.04
   y = 1.69 + Math.sin(steps * 1.76) * clamp(speed / 4) * 0.035
   audio.foot(time, speed, false)
-  keys = walkKeys + (age < 8 ? ' &nbsp; ' + key('Z') + ' Zoom' : '')
+  keys = walkKeys + ' &nbsp; ' + key('Q') + ' Look up'
   {
-    for (let strike of [4, 9]) {
-      at('s' + strike, strike - 0.87, () => audio.fx('pass', 0.62, strike === 4 ? 1 : 0.89))
-      at('hit' + strike, strike, () => {
-        audio.fx('blast', 0.85, strike === 4 ? 1 : 0.87)
-        audio.impact(2.1, 130, 1.25)
-      })
-      if (age > strike) shake += 1.55 * Math.exp(-3 * (age - strike))
+    volley.advance(
+      age,
+      (point, power) => {
+        if (!city.damage.strike(point.x, point.y, point.z, power)) return
+        const dx = point.x - x,
+          dz = point.z - z,
+          d = Math.hypot(dx, dz, point.y - y)
+        const pan = (dx * Math.cos(look) - dz * Math.sin(look)) / d
+        const force = power * clamp(27 / d, 0.34, 1.12)
+        audio.fx('blast', 0.88 * force, 1.1 - 0.22 * force, pan)
+        audio.impact(2.2 * force, 122, 1.3)
+        tremor = 1.64 * force
+        flashLamp.position.copy(point)
+        flashLamp.position.x *= 0.75
+        flashLamp.intensity = 5900 * power
+      },
+      (side, power) => audio.fx('pass', 0.46 * power, side === 1 ? 1 : 0.89, 0.6 * side),
+    )
+    const response = city.damage.resolve(x, z, 0.35)
+    x = response.x
+    z = response.z
+    if (response.hit > 0) {
+      tremor += response.hit * 0.63
+      vx *= 0.58
+      vz *= 0.58
+      audio.impact(0.77 * response.hit, 770, 0.31)
     }
+    shake += tremor
+    tremor *= Math.exp(-dt * 3.8)
     audio.pass(time, x, z, look)
     const d = Math.hypot(x + 1.2, z + 60.95)
     objective('01  /  MANHATTAN    ·    06:12', 'Reach Meridian Space Center')
@@ -448,17 +498,24 @@ function stepFlight(dt, act) {
       base = -0.78
       y = 30000
       heat = roll = pitch = look = 0
-      pulse = 2 * (1 - sm(0, 0.77, age)) + 1.7 * Math.exp(-((age - 12) ** 2) / 0.125)
-      shake = 0.8 * Math.exp(-Math.abs(age - 12.38) * 1.7)
+      pulse =
+        2 * (1 - sm(0, 0.77, age)) +
+        1.34 * Math.exp(-((age - 4.38) ** 2) / 0.104) +
+        0.58 * Math.exp(-((age - 17.66) ** 2) / 0.063)
+      shake = 0.8 * Math.exp(-Math.abs(age - 4.94) * 1.7)
       at('wave', 2.22, () => audio.impact(2, 97, 1.73))
-      at('collapse', 8.8, () => {
+      at('collapse', 12.9, () => {
         audio.bed('score', 0.06, 1, 1)
         audio.fx('pass', 0.59, 0.49)
       })
-      at('burst', 12.04, () => {
+      at('burst', 4.33, () => {
         audio.fx('blast', 0.87, 0.56)
         audio.impact(3.6, 97, 1.98)
         audio.bed('score', 0.6, 1, 2, 47)
+      })
+      at('pinch', 17.54, () => {
+        audio.impact(2.26, 76, 0.66)
+        audio.bed('score', 0, 1, 0.46)
       })
       if (age >= 22 && !done) {
         done = true
@@ -516,6 +573,7 @@ function renderUI() {
 }
 function frame(dt) {
   time += dt
+  flashLamp.intensity *= Math.exp(-dt * 8.3)
   let base = 0
   fade = 1
   shake = 0
@@ -531,8 +589,8 @@ function frame(dt) {
     p = clamp(age / (durations[phase] || 1))
     if (phase === 'street' || flight) {
       const sensitivity = 0.0021 * (1 - 0.5 * zoom)
-      look -= input.dx * sensitivity
-      pitch -= input.dy * sensitivity
+      look -= input.dx * sensitivity * (1 - gaze)
+      pitch -= input.dy * sensitivity * (1 - gaze)
       if (flight) {
         look = clamp(look, -1.67, 1.67)
         pitch = clamp(pitch, -0.68, 0.69)
@@ -545,7 +603,7 @@ function frame(dt) {
     else if (flight) base = stepFlight(dt, act)
   } else if (!began) {
     look = 0.008 * Math.sin(time * 0.195)
-    pitch = 0.26 + 0.005 * Math.sin(time * 0.43)
+    pitch = 0.315 + 0.005 * Math.sin(time * 0.43)
   }
   const orbital = phase === 'space' || phase === 'end',
     earth = ['street', 'brief', 'lift'].includes(phase)
@@ -556,9 +614,11 @@ function frame(dt) {
   const bob = phase === 'street' ? Math.sin(steps) * clamp(speed / 6) * 0.019 : 0
   const j = () => shake * (Math.random() - 0.5)
   camera.position.set(x + bob + j() * 0.022, y + j() * 0.019, z + j() * 0.01)
+  gaze = mix(gaze, phase === 'street' && input.skyward ? 1 : 0, 1 - Math.exp(-dt * 10))
+  const viewHeading = look - Math.atan2(Math.sin(look), Math.cos(look)) * gaze
   camera.rotation.set(
-    base + pitch + j() * 0.014,
-    look + (flight ? flightYaw : 0) + j() * 0.012,
+    base + mix(pitch, planetElevation(z), gaze) + j() * 0.014,
+    viewHeading + (flight ? flightYaw : 0) + j() * 0.012,
     roll + j() * 0.013 + bob * 0.23,
     'YXZ',
   )
@@ -576,25 +636,33 @@ function frame(dt) {
   site.root.visible = earth && phase !== 'lift'
   abyss.root.visible = ['entry', 'land', 'walk', 'control'].includes(phase) && y < 10400
   if (city.group.visible) city.update(time, dt, camera, phase === 'street' ? (began ? age : -1) : 90)
-  volley(time, phase, age, camera)
+  armada(time, y, earth)
+  wing(phase, age, camera)
+  volley(time, phase, began ? age : -1, camera)
   command.root.visible = earth && y < 270
   if (command.root.visible) command.update(time)
   if (site.root.visible) site.update(time)
   if (abyss.root.visible) abyss.update(time, camera, deploy, phase, dt)
   people.update(time, dt, camera, phase, speed, audio.level('vale'), audio.level('mara'), input)
 
-  scene.fog.color.setHex(earth ? 0xffcf9f : 0xad8d83)
-  scene.fog.density = mix(earth ? 0.0026 : 0.00234, 0.00022, sm(10, 450, y))
-  hemi.color.setHex(earth ? 0xdde9ff : 0xb6c8ed)
-  hemi.groundColor.setHex(earth ? 0xf6b888 : 0x826457)
-  hemi.intensity = (earth ? 1.65 : 1.53) * (1 - space * 0.59)
-  sun.color.setHex(earth ? 0xffd1a0 : 0xffbf96)
-  sun.intensity = (earth ? 4.2 : 2.91) + space * 1.16
+  scene.fog.color.setHex(earth ? 0x9a5335 : 0xad8d83)
+  scene.fog.density = mix(earth ? 0.0056 : 0.00234, 0.00022, sm(10, 450, y))
+  hemi.color.setHex(earth ? 0x92b3e4 : 0xb6c8ed)
+  hemi.groundColor.setHex(earth ? 0xcd784c : 0x826457)
+  hemi.intensity = (earth ? 0.88 : 1.53) * (1 - space * 0.59)
+  sun.color.setHex(earth ? 0xff9e60 : 0xffbf96)
+  sun.intensity = (earth ? 1.79 : 2.91) + space * 1.16
   let vec = earth ? V(-0.48, 0.23, -0.85) : V(0.55, 0.185, -0.818)
   sun.target.position.set(x, y, z - (flight ? 0 : 18))
   sun.position.copy(sun.target.position).addScaledVector(vec.normalize(), 138)
+  if (phase === 'space' || phase === 'end') {
+    hemi.intensity = 0.21
+    sun.intensity = phase === 'space' ? 3.15 : 1.28
+    sun.color.setHex(0xffefdc)
+    sun.position.copy(sun.target.position).add(V(-112, 62, -95))
+  }
   sun.castShadow = !flight && !orbital && quality !== 2
-  scene.environmentIntensity = mix(0.48, 0.24, night)
+  scene.environmentIntensity = mix(0.16, 0.083, night)
   renderer.toneMappingExposure = mix(1.04, 0.98, night)
   sky.update(time, dt, camera, phase, p)
   let fire = phase === 'entry' ? heat * 0.79 : 0
@@ -616,13 +684,15 @@ function frame(dt) {
     sun.intensity = 3 + Math.sin(time * 21) * 0.62
   }
 
+  mirror.update(camera, phase, quality, time)
   post.render(scene, camera, time, {
     fire,
     night,
     fade,
     warp,
     pulse,
-    wave: phase === 'end' ? (age - 12) * 0.55 : -1,
+    dusk: earth ? 1 - sm(600, 3400, y) : 0,
+    wave: phase === 'end' ? (age < 12 ? (age - 4.37) * 0.69 : (17.78 - age) * 0.28) : -1,
     flame: phase === 'walk' ? deploy * (1 - deploy) * 4 : 0,
     chrom: 0.032 + 0.64 * shake,
     boost: shake * 0.6,
@@ -639,7 +709,7 @@ function resize() {
   renderer.setSize(w, h, false)
   camera.aspect = innerWidth / innerHeight
   camera.updateProjectionMatrix()
-  post.resize(w, h, quality === 2 || resScale < 0.72)
+  post.resize(w, h, quality === 2 || resScale < 0.72, method)
   people?.setLow?.(quality === 2 || resScale < 0.72)
   sky?.setLow?.(quality === 2 || resScale < 0.72)
 }
@@ -681,7 +751,9 @@ function pause() {
       street:
         steer +
         ' to move toward the rocket. ' +
-        (touch ? 'Drag to look around.' : 'Look with the mouse and hold Shift to run.') +
+        (touch
+          ? 'Drag to look around.'
+          : 'Look with the mouse, hold Q to see the planet and hold Shift to run.') +
         ' Use ' +
         act +
         ' near Vale.',
@@ -803,6 +875,13 @@ async function start() {
   sun.shadow.normalBias = 0.026
   sun.shadow.bias = -0.00016
   post = optics(renderer)
+  const modes = ['FXAA', 'TAA', 'TAAU', ...(post.samples ? ['MSAA'] : [])]
+  set(ui.aliasing, method)
+  ui.aliasing.onclick = () => {
+    method = modes[(modes.indexOf(method) + 1) % modes.length]
+    set(ui.aliasing, method)
+    resize()
+  }
   sky = createSky(scene, renderer)
   resize()
   city = createCity(scene)
@@ -811,7 +890,11 @@ async function start() {
   people = createPeople(scene, camera)
   cabin = deck(scene, people.mara)
   abyss = interior(scene)
+  armada = incursion(scene)
+  wing = escort(scene)
   volley = barrage(scene)
+  flashLamp = new T.PointLight(0xff7227, 0, 53, 1.85)
+  scene.add(flashLamp)
   updateProgress()
   await Promise.all([
     people.ready,
@@ -820,6 +903,7 @@ async function start() {
     document.fonts.ready,
     bakeLight([city.group, command.root, site.root]).catch((e) => console.warn(e)),
   ])
+  mirror = reflections(renderer, scene, city, site.root)
   if (missing.length) throw Error('Missing assets ' + missing.join(', '))
   ui.loadbar.style.width = '96%'
   frame(0.016)
@@ -856,7 +940,7 @@ async function start() {
     if (e.code === 'KeyF') ui.fullscreen.click()
     if (e.code === 'KeyR' && active) {
       look = 0
-      pitch = flight ? 0 : 0.26
+      pitch = flight ? 0 : 0.315
     }
     if (e.code === 'Escape' && active) {
       pause()

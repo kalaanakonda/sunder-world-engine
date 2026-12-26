@@ -24,6 +24,14 @@ const { chromium } = require('playwright'),
     await wait(() => !!window.sim, 35000)
     const get = () => p.evaluate(() => sim.state()),
       btn = (s) => p.locator(s).click()
+    const sampled = new Set()
+    for (let pass = 0; pass < 4; pass++) {
+      sampled.add(await p.locator('#aliasing').textContent())
+      await p.waitForTimeout(400)
+      assert.equal(await p.evaluate(() => sim.renderer.getContext().getError()), 0)
+      await btn('#aliasing')
+    }
+    console.log('PASS AA modes', Array.from(sampled))
     await btn('#quality')
     await btn('#quality')
     await btn('#audio')
@@ -45,6 +53,23 @@ const { chromium } = require('playwright'),
     await wait(() => sim.state().age < 1)
     assert.equal((await get()).z, 42)
     console.log('PASS quality, mute, start, movement, pause, resume, restart')
+    const countDamage = () =>
+      p.evaluate(() => {
+        let n = 0
+        sim.scene.traverse((o) => {
+          if (o.name.startsWith('Structural failure') && o.visible) n++
+        })
+        return n
+      })
+    await p.evaluate(() => sim.go('street', 10, 0, -49, 0, 0.2))
+    assert.equal(await countDamage(), 6)
+    await p.keyboard.down('q')
+    await wait(() => sim.camera.rotation.x > 1)
+    await p.keyboard.up('q')
+    await wait(() => sim.camera.rotation.x < 0.28)
+    await p.evaluate(() => sim.go('street', 0))
+    assert.equal(await countDamage(), 2)
+    console.log('PASS four facade impacts, planet view, damage reset')
     for (let [t, depth] of [
       [5, 'CRUST'],
       [12, 'MANTLE'],

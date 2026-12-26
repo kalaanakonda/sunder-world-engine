@@ -128,9 +128,15 @@ export function mixer() {
       rotor.src.start()
     }
   }
-  function fx(name, v = 1, rate = 1) {
+  function fx(name, v = 1, rate = 1, pan = 0) {
     if (!buffers[name]) return
     const a = node(buffers[name], v, false, rate)
+    if (pan) {
+      const p = ctx.createStereoPanner()
+      p.pan.value = pan
+      a.gain.disconnect()
+      a.gain.connect(p).connect(master)
+    }
     a.src.start()
     return a
   }

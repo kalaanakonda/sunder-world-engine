@@ -1,3 +1,4 @@
+import { routeDetails } from './relief.js'
 import { Batch, V, random, tint, tau } from './build.js'
 import { signs } from './signs.js'
 import { planter, streetside, distantTrees } from './garden.js'
@@ -53,7 +54,7 @@ function ground(b, m) {
     }
   }
   for (const z of [37.4, 17.4, -2.6, -22.6, -42.6, -54.5]) {
-    for (const s of [-1, 1]) b.deck(m.paint, 0xc7b77a, s * 0.18, 0.006, z, 0.5, 0.132, -s * 0.63)
+    for (const s of [-1, 1]) b.deck(m.paint, 0xc7b77a, s * 0.18, 0.006, z, 0.5, 0.132, undefined, -s * 0.63)
   }
   for (const z of [35, -5, -45]) {
     b.deck(m.paint, 0xa79e87, 0, 0.004, z, 2.44, 0.066)
@@ -421,6 +422,7 @@ export function promenade(group, m) {
   distantTrees(far, m)
   rubble(detail, m)
   aftermath(detail, m)
+  routeDetails(detail, m)
   fixtures.finish(true, true)
   detail.finish(false, true)
   trees.finish(true, true)

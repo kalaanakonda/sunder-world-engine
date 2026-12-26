@@ -1,14 +1,11 @@
 import * as T from 'three'
 import { Batch, V, random, tint, tau } from './build.js'
 
-// Coordinates also drive the inbound streaks and ground-team radio cues.
-// Negative ages identify pre-existing fires visible in the establishing shot.
-const sites = [
-  [18.4, 23.8, 2, -17, 1.05],
-  [-18.4, 28.7, -27, -34, 0.84],
-  [-18.4, 15, 5, 4, 1],
-  [18.4, 17, -32, 9, 1.13],
-]
+import { rubble } from './rubble.js'
+
+// Two existing fires and six fresh wounds share a fixed shader budget.
+// Positions are set by missile contacts, never by the time on the radio.
+const budget = 8
 
 function turbulence() {
   function volume(bytes, n) {
@@ -92,9 +89,11 @@ const march = `
       float tongue=max(0.,flameShape+(f-.49)*1.92-(broad-.5)*.36);
       float flare=smoothstep(.13,.76,tongue)*smoothstep(-5.3,-2.86,v.y);
       float blastR=1.8+6.95*(1.-exp(-age*8.));
-      float flash=smoothstep(-.23,.15,1.-length(v-vec3(1.1,age*2.7,0.))/blastR+(f-.5)*.9)*explosion;
+      float front=length(v-vec3(1.1,age*2.7,0.))/blastR;
+      float flash=smoothstep(-.19,.23,1.-front+(f-.5)*1.34+(fold-.51)*.59)*explosion;
+      flash*=.44+.91*smoothstep(.31,.69,f);
       flash*=smoothstep(-6.29,-4.21,v.y)*(1.-smoothstep(cap-2.5,cap,v.y))*(1.-smoothstep(8.2,10.15,abs(v.z)));
-      float density=column*1.06+.91*flare+flash*1.7;
+      float density=column*1.18+.92*flare+flash*1.52;
       density*=wall*edge*ignite;
       if(density<.006)continue;
       float sunlight=clamp(.19+.38*(.55-broad)+.21*spine.x/size-.20*spine.y/size,.018,.69);
@@ -104,7 +103,9 @@ const march = `
       soot*=.69+.73*(1.-column);
       float bounce=exp(-.22*abs(v.y-1.3))*(.42+.63*fold);
       soot+=vec3(.39,.048,.004)*bounce;
-      float temp=flare*(.19+1.12*f)*(.65+.49*fine)+flash*1.61;
+      float temp=flare*(.17+1.18*f)*(.59+.64*fine)+flash*1.77;
+      float redHeat=exp(-.047*dot(q,q))*exp(-.81*abs(h-2.3))*(.84+.66*f);
+      soot+=redHeat*vec3(.87,.132,.016);
       vec3 ember=vec3(2.93,.095,.004)*temp+vec3(3.66,1.12,.058)*pow(temp,3.)+vec3(2.9,2.2,1.31)*pow(max(0.,temp-.86),2.);
       float alpha=1.-exp(-density*dt);
       radiance+=through*alpha*(soot+ember);
@@ -153,12 +154,19 @@ function plume(parent, origin, scale, life, clock, field) {
   vol.position.copy(center)
   vol.renderOrder = 4
   parent.add(vol)
+  return (x, y, z, k) => {
+    origin.set(x, y, z)
+    vol.position.set(x - Math.sign(x) * 4.7 * k, y + 12.67 * k, z - 1.16 * k)
+    vol.scale.setScalar(k / scale)
+    material.uniforms.scale.value = k
+    lower.copy(vol.position).addScaledVector(size, (-0.5 * k) / scale)
+    upper.copy(vol.position).addScaledVector(size, (0.5 * k) / scale)
+  }
 }
 
 // All wall materials share the same damage field. Screen-space masks would
 // slide under head movement, so wounds and soot are measured in world space.
-function scorch(m, ages, field, clock) {
-  const centers = { value: sites.map(([x, y, z, t, k]) => new T.Vector4(x, y, z, k)) }
+function scorch(m, ages, field, clock, centers) {
   for (const mat of [...m.facade, m.simple, m.metal, m.hard, m.granite, m.road]) {
     const prior = mat.onBeforeCompile,
       key = mat.customProgramCacheKey()
@@ -168,15 +176,15 @@ function scorch(m, ages, field, clock) {
     mat.onBeforeCompile = function (shader, renderer) {
       prior.call(this, shader, renderer)
       Object.assign(shader.uniforms, {
-        cityWounds: centers,
+        cityWounds: { value: centers },
         cityAges: ages,
         thermalField: field,
         cityClock: clock,
       })
       shader.fragmentShader =
         `
-        uniform vec4 cityWounds[4];
-        uniform vec4 cityAges;
+        uniform vec4 cityWounds[${budget}];
+        uniform float cityAges[${budget}];
         uniform float cityClock;
         uniform highp sampler3D thermalField;
       ` +
@@ -184,8 +192,16 @@ function scorch(m, ages, field, clock) {
           '#include <opaque_fragment>',
           `
         vec3 damageWS=cameraPosition-vViewPosition*mat3(viewMatrix);
-        if(abs(damageWS.x)<32.&&damageWS.y<54.&&abs(damageWS.z+13.)<47.){
-          int spot=damageWS.x>0.?(damageWS.z< -15.?3:0):(damageWS.z< -11.?1:2);
+        if(abs(damageWS.x)<32.&&damageWS.y<54.&&abs(damageWS.z)<90.){
+          int spot=0;
+          float nearest=1.e6;
+          for(int i=0;i<${budget};i++){
+            if(cityAges[i]<0.)break;
+            vec3 d=damageWS-cityWounds[i].xyz;
+            ${paving ? 'd.y=0.;' : ''}
+            float ds=dot(d,d);
+            if(ds<nearest){ nearest=ds; spot=i; }
+          }
           float since=cityAges[spot];
           if(since>0.){
             vec4 mark=cityWounds[spot];
@@ -202,7 +218,7 @@ function scorch(m, ages, field, clock) {
                float scar=texture(thermalField,vec3(off.yz*.102,.024)).r-.5;
                float rough=texture(thermalField,vec3(off.yz*.453,.14)).r-.5;
                float edge=length(off.yz*vec2(1.08,.92))+1.7*scar+.78*rough;
-               ${isWall ? 'if(edge<4.55&&abs(off.x)<1.2)discard;' : ''}
+               if(edge<4.55 * smoothstep(.0,.16,since)&&abs(off.x)<${isWall ? '1.2' : '.63'}&&damageWS.y>6.35)discard;
                float damage=length(vec2((off.y-2.)*.76,off.z))+.92*scar+rough;
                float soot=1.-smoothstep(4.5,8.2,damage);
                outgoingLight*=1.-soot*.91;
@@ -222,7 +238,7 @@ function scorch(m, ages, field, clock) {
 function ruins(root, m, origin, scale, id) {
   const b = new Batch('Collapsed facade • ' + (id + 1), root)
   const R = random(917472 + id * 1771)
-  const s = Math.sign(origin.x),
+  const s = Math.sign(origin.x) || 1,
     x = origin.x,
     y = origin.y,
     z = origin.z
@@ -281,12 +297,6 @@ function ruins(root, m, origin, scale, id) {
       p = q
     }
   }
-  for (let j = 0; j < 41; j++) {
-    const p = at(R(1.37, 4.72), 0, R(-5.11, 5.11))
-    const sz = R(0.054, 0.52),
-      height = R(0.07, 0.32)
-    b.box(m.simple, surface[R(0, 5) | 0], p.x, height * 0.42, p.z, sz, height, R(0.21, 0.79), R(-2, 2))
-  }
   return b.finish(false, true)
 }
 
@@ -294,7 +304,7 @@ function ruins(root, m, origin, scale, id) {
 // instanced ballistic field. Gravity is integrated analytically per vertex.
 function ejecta(group, centers, ages, clock) {
   const R = random(13699),
-    count = 1176
+    count = 1848
   const geo = new T.InstancedBufferGeometry()
   const base = new T.OctahedronGeometry(1, 0)
   geo.setAttribute('position', base.attributes.position)
@@ -303,8 +313,8 @@ function ejecta(group, centers, ages, clock) {
   const randoms = new Float32Array(count * 4),
     vel = new Float32Array(count * 4)
   for (let i = 0; i < count; i++) {
-    const j = i % 4
-    const type = i < 424 ? 0 : i < 776 ? 1 : 2
+    const j = i % budget
+    const type = i < 800 ? 0 : i < 1448 ? 1 : 2
     randoms.set([j, type, R(), R()], i * 4)
     vel.set([R(1.4, 8.2), R(-1.3, 9.4), R(-7, 7), R()], i * 4)
   }
@@ -313,8 +323,8 @@ function ejecta(group, centers, ages, clock) {
   const mat = new T.ShaderMaterial({
     uniforms: { sites: { value: centers }, ages, clock },
     vertexShader: `
-      uniform vec4 sites[4];
-      uniform vec4 ages;
+      uniform vec4 sites[${budget}];
+      uniform float ages[${budget}];
       uniform float clock;
       attribute vec4 seed;
       attribute vec4 velocity;
@@ -385,7 +395,7 @@ function ejecta(group, centers, ages, clock) {
           p+=vec3(-side*(2.+1.9*r),r*5.-2.5,seed.w*7.-3.5)+v*b;
           p.y-=3.8*b*b;
           v.y-=7.6*b;
-          float width=.018+.037*seed.w;
+          float width=.016+.033*seed.w;
           local=position*width+v*.024*position.y;
           radiance=vec3(7.37,1.78,.134)*(.65+r)*smoothstep(.0,.52,p.y)*(1.-smoothstep(1.3,3.4,b));
           if(p.y<0.){gl_Position=vec4(2.,2.,2.,1.);return;}
@@ -418,7 +428,7 @@ function ejecta(group, centers, ages, clock) {
   footprint.setAttribute('position', quad.attributes.position)
   footprint.setAttribute('seed', geo.attributes.seed)
   footprint.setAttribute('velocity', geo.attributes.velocity)
-  footprint.instanceCount = 424
+  footprint.instanceCount = 800
   const shadow = new T.Mesh(
     footprint,
     new T.ShaderMaterial({
@@ -444,31 +454,89 @@ function ejecta(group, centers, ages, clock) {
 }
 
 export function ruptures(group, m, clock) {
-  const ages = { value: new T.Vector4(-1, -1, -1, -1) }
+  const ages = { value: new Float32Array(budget).fill(-1) }
+  const centers = Array.from({ length: budget }, () => new T.Vector4(0, 0, 0, 1))
   const field = turbulence()
-  scorch(m, ages, field, clock)
-  const centers = sites.map(([x, y, z, start, k]) => new T.Vector4(x, y, z, k))
+  scorch(m, ages, field, clock, centers)
   const fragments = ejecta(group, centers, ages, clock)
-  const effects = sites.map(([x, y, z, start, k], id) => {
-    const origin = V(x, y, z)
+  const solids = rubble(group, m, field)
+  // Rooms are authored in local coordinates and mirrored at the west wall.
+  // Their own masonry should remain visible inside the cut in the outer skin.
+  const interior = { simple: m.simple.clone(), light: m.light }
+  const slots = centers.map((center, id) => {
     const root = new T.Group()
     root.name = 'Structural failure • ' + (id + 1)
     group.add(root)
     const life = { value: -1 }
-    plume(root, origin, k, life, clock, field)
-    const shell = ruins(root, m, origin, k, id)
-    return { root, start, life, shell }
+    const move = plume(root, V(18.4, 0, 0), 1, life, clock, field)
+    const shell = ruins(root, interior, V(0, 0, 0), 1, id)
+    root.visible = false
+    return { root, life, move, shell, center }
   })
+  let used = 0,
+    last = 0
+  function strike(x, y, z, power = 1, existing = 0) {
+    if (
+      ![x, y, z, power].every(Number.isFinite) ||
+      Math.abs(Math.abs(x) - 18.4) > 1 ||
+      y < 6.37 ||
+      y > 52 ||
+      power <= 0
+    )
+      return false
+    let index = used
+    for (let i = 0; i < used; i++) {
+      const c = centers[i]
+      if (Math.hypot(c.x - x, c.y - y, c.z - z) < 5.6 * c.w) {
+        index = i
+        break
+      }
+    }
+    const e = slots[index]
+    if (!e) return false
+    const c = e.center
+    const again = index < used
+    if (!again) used++
+    const k = T.MathUtils.clamp(again ? Math.hypot(c.w, 0.77 * power) : power, 0.53, 1.48)
+    if (again) {
+      x = c.x
+      y = c.y
+      z = c.z
+    }
+    c.set(x, y, z, k)
+    e.move(x, y, z, k)
+    e.shell.position.set(x, y, z)
+    e.shell.scale.set(Math.sign(x) * k, k, k)
+    ages.value[index] = e.life.value = existing || 0.001
+    e.root.visible = true
+    solids.fracture(x, y, z, power, !!existing)
+    return true
+  }
+  function reset() {
+    used = 0
+    last = clock.value
+    ages.value.fill(-1)
+    for (const e of slots) e.root.visible = false
+    solids.clear()
+    strike(18.4, 23.8, 2, 1.05, 17)
+    strike(-18.4, 28.7, -27, 0.84, 34)
+  }
+  reset()
   return {
-    update(t, y, age) {
+    strike,
+    reset,
+    resolve: solids.resolve,
+    update(t, y) {
+      const dt = Math.max(0, Math.min(0.16, t - last))
+      last = t
+      solids.update(dt, y)
       fragments.visible = y < 97
-      for (let i = 0; i < effects.length; i++) {
-        const e = effects[i]
-        const elapsed = e.start < 0 ? t - e.start : age - e.start
-        e.root.visible = elapsed >= 0 && y < 365
+      for (let i = 0; i < used; i++) {
+        const e = slots[i]
+        e.root.visible = y < 365
         e.shell.visible = y < 168
-        e.life.value = elapsed
-        ages.value.setComponent(i, elapsed)
+        e.life.value += dt
+        ages.value[i] = e.life.value
       }
     },
   }

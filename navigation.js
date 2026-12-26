@@ -25,6 +25,9 @@ export function controls(canvas, buttons) {
     get run() {
       return !!(keys.ShiftLeft || keys.ShiftRight || Math.hypot(touchX, touchY) > 0.83)
     },
+    get skyward() {
+      return !!keys.KeyQ
+    },
     get zoom() {
       return !!keys.KeyZ
     },

@@ -62,30 +62,6 @@ const celestial =
     float visible=smoothstep(0.,.075,q.y)*(1.-smoothstep(.29,.43,q.y));
     return vec3(.46,.64,1.12)*a*flash*visible*(1.-smoothstep(750.,1150.,altitude));
   }
-  vec3 debris(vec3 ray) {
-    if(space>.93 || ray.z>-.34 || ray.y<.09) return vec3(0.);
-    vec2 q=ray.xy/-ray.z;
-    vec3 glow=vec3(0.);
-    for(int i=0;i<4;i++){
-      float k=float(i);
-      float t=(time+k*3.37+1.3)/14.73;
-      float age=fract(t)*13.;
-      if(age>1.)continue;
-      vec2 key=vec2(k,floor(t));
-      float side=hash(key+.39)<.5?-1.:1.;
-      vec2 start=vec2(side*(hash(key+4.3)*.73+.023),.52+.43*hash(key+2.7));
-      vec2 axis=normalize(vec2(-side*(.52+.41*hash(key+7.4)),-.71));
-      float speed=.28+.49*hash(key+6.3);
-      vec2 p=q-start-axis*age*speed;
-      float along=-dot(p,axis);
-      float lateral=abs(dot(p,vec2(axis.y,-axis.x)));
-      float tail=exp(-lateral*780.-abs(along)*19.)*smoothstep(-.002,0.,along);
-      float ember=exp(-length(p)*289.)*2.8;
-      float trail=.25*exp(-lateral*137.-abs(along)*26.)*smoothstep(-.01,0.,along);
-      glow+=vec3(1.8,.88,.32)*(tail+trail+ember)*smoothstep(0.,.12,age)*(1.-smoothstep(.44,1.,age));
-    }
-    return glow*(1.-smoothstep(.02,.89,space))*smoothstep(.09,.15,ray.y);
-  }
   uniform sampler2D crust, layer;
   uniform float blastReady;
   // Forward and up for the orbital shot, matching the camera pitch of -0.78.
@@ -280,94 +256,74 @@ const celestial =
     float basin=arid*(1.-smoothstep(90.,500.,altitude));
     float base=(1.-smoothstep(.018,.119+.344*basin,ray.y))*(1.-smoothstep(90.,2400.,altitude))*air;
     col=mix(col,horizonFog,base);
-    return col+debris(ray)+lightning(ray);
+    float smog=(1.-arid)*(1.-smoothstep(200.,3300.,altitude));
+    if(smog>.001){
+      vec2 st=ray.xz/(.18+max(.0,ray.y))*.085;
+      float billow=texture2D(weather,st+vec2(.013,.0009)*time*.19).r;
+      float haze=texture2D(weather,st*2.49+vec2(.075,-.025)-time*.00073).r;
+      vec3 ink=mix(vec3(.016,.021,.037),vec3(.25,.076,.022),exp(-3.4*abs(ray.y))+.15*sunward);
+      float soot=smoothstep(.08,1.21,billow+.43*haze);
+      vec3 dark=col*mix(.32,.12,soot)+ink*(.28+.76*soot);
+      col=mix(col,mix(dark,col*.79,mask),smog);
+    }
+    return col+lightning(ray);
   }
-  // The impact front travels across the visible hemisphere. Each plate's
-  // displacement is tied to the same fault texture as its molten edges.
+
+  // The mantle punches through the near hemisphere, blows past the limb,
+  // then reverses direction and is swallowed by the remnant.
   vec3 collapse(vec3 col,vec3 ray,vec2 film) {
     float sec=finish;
+    float radius=rust.w/sqrt(max(.0001,1.-rust.w*rust.w));
     float len=length(film);
-    float since=sec-12.;
-    float fall=smoothstep(9.,11.88,sec);
-    float ignition=smoothstep(2.18,2.29,sec)*(1.-smoothstep(2.30,3.27,sec));
-    float theta=atan(film.y,film.x+1e-8);
-    float expansion=clamp((sec-2.2)/3.29,0.,1.);
-    float heat=smoothstep(2.26,8.68,sec);
-    float dust=texture2D(weather,film*.89+vec2(.03,.12)).r;
-    float jet=jets(theta,sec)*(.71+.29*smoothstep(0.,.9,len));
-    float shock=1.-smoothstep(4.95,6.3,sec);
-    if(sec<12.) {
-      float radius=rust.w/sqrt(max(.0001,1.-rust.w*rust.w));
-      vec2 disk=film/max(radius,.001);
-      float r=length(disk);
-      float coverage=0.;
-      if(r<1.65) {
-        vec2 coord=clamp(.5+.43*disk,.002,.998);
-        // R stores proximity to the fracture network. G sets the local
-        // rupture delay and B moves each broken plate as a unit.
-        vec3 plates=texture2D(crust,coord).rgb;
-        vec2 warped=disk;
-        float breakage=(.014*heat+.43*fall*fall);
-        warped+=breakage*((plates.b-.5)*disk+.406*(plates.bg-.5));
-        vec3 crackedRay=normalize(axisV+(rightV*warped.x+upV*warped.y)*radius);
-        vec3 shellColor=world(col,crackedRay,rust,false,coverage);
-        col=mix(shellColor,col,smoothstep(1.29,1.65,r));
-        if(sec>2.18 && coverage>.002) {
-          float cracks=plates.r;
-          float pulse=abs(1.33*expansion - (asin(min(1.,r*.967))*.765 + (plates.g-.42)*.044));
-          float wave=(4.7*exp(-pulse*168.)+.78*exp(-pulse*34.)+.18*exp(-pulse*9.))*shock;
-          float aftermath=1.-smoothstep(.0,.12,abs(pulse-.063));
-          float reach=1.55*smoothstep(2.18,8.72,sec);
-          float rupture=smoothstep(-.19,.04,reach-r-.34*(plates.g-.28));
-          float melt=clamp(heat*.72+.73*fall,0.,1.);
-          float spacing=1.-cracks;
-          float veins=exp(-spacing*mix(45.,13.,melt));
-          float inner=exp(-spacing*mix(102.,32.,melt));
-          float spill=exp(-spacing*mix(13.,3.4,melt))*.52;
-          float turbulence=texture2D(weather,coord*vec2(3.3,1.74)+sec*.006).r;
-          float magma=rupture*(.31+2.3*turbulence)*(.43+.81*melt);
-          vec3 ore=vec3(2.8,.26,.024)*(veins*1.67+spill)+vec3(3.5,2.1,.65)*inner;
-          vec3 fluid=vec3(1.44,.171,.016)*smoothstep(.53,1.,melt)*(.24+.69*turbulence);
-          float soot=smoothstep(.26,.87,melt)*(.42+.54*plates.g);
-          vec3 damage=ore*magma+fluid;
-          damage+=vec3(.51,1.17,1.81)*wave*(.63+turbulence);
-          damage+=vec3(1.26,.43,.18)*aftermath*.23*shock;
-          col=col*(1.-coverage*soot)+damage*coverage;
-        }
-      }
-      // Incandescent surface gas is stripped off while the core contracts.
-      float shell=abs(len-radius*(1.+.03*heat*sin(17.*theta)));
-      float ash=(.14+fall*1.55)*exp(-shell*mix(33.,10.,fall));
-      float inflow=pow(max(0.,jet+.49),3.2)*exp(-len*4.5);
-      float inhale=1.+.56*sin(theta*37.+sin(theta*7.)*3.+len*9.+sec*2.);
-      col+=vec3(1.92,.36,.055)*heat*(ash*(.24+dust)+fall*inflow*inhale);
-      col+=vec3(1.2,.74,.24)*fall*fall*exp(-len*7.2)*(1.+jet);
-      col+=vec3(.55,1.32,2.11)*ignition*(8.*exp(-len*54.)+1.24*exp(-len*12.));
-      col+=vec3(1.2,.59,.22)*ignition*exp(-abs(film.y)*390.-abs(film.x)*3.);
+    float theta=atan(film.y,film.x+.00001);
+    float since=sec-4.35;
+    float jet=jets(theta,sec);
+    float inward=smoothstep(11.8,17.94,sec);
+    float shrink=1.-inward;
+    float peak=exp(-abs(since)*(since<0.?7.:2.6));
+    if(sec<5.62){
+      float mask=0.;
+      vec3 planet=world(col,ray,rust,false,mask);
+      float r=len/radius;
+      vec2 uv=film/radius*.43+.5;
+      vec3 lith=texture2D(crust,uv).rgb;
+      float heat=smoothstep(1.74,4.43,sec);
+      float f=texture2D(weather,uv*2.88+sec*.013).r;
+      float rupture=1.-smoothstep(-.12,.07,r-heat*(1.42+.31*(lith.g-.4)+.13*f));
+      float burn=exp(-(1.-lith.r)*22.);
+      vec3 color=vec3(2.3,.23,.023)*burn*(.2+1.7*heat)+vec3(2.8,.81,.14)*pow(max(0.,f),4.)*heat;
+      planet+=color*mask*rupture;
+      float punch=smoothstep(1.94,4.42,sec);
+      float air=abs(r-punch*1.4);
+      planet+=vec3(.32,.79,1.33)*exp(-air*61.)*heat*mask;
+      float remove=smoothstep(-.065,.09,(sec-3.66)*.86-r+.16*f);
+      col=mix(planet,col,remove);
     }
-    // The compression flash, then a radiating, progressively cooling remnant.
-    float peak=exp(-abs(since)*(since<0.?11.3:4.59));
-    if(since>0.) {
-      if(blastReady>.5) {
-        vec2 tap=.65/vec2(textureSize(layer,0));
-        vec4 debris=.4*texture2D(layer,vUV)+.15*(
-          texture2D(layer,vUV+tap)+texture2D(layer,vUV-tap)+
-          texture2D(layer,vUV+vec2(tap.x,-tap.y))+texture2D(layer,vUV+vec2(-tap.x,tap.y)));
-        float clear=.28+.72*smoothstep(.16,.31,length(film-closingFrame(blue.xyz)));
-        col=mix(col,col*(1.-debris.a)+debris.rgb,clear);
-      }
-      float outer=pow(since,.79)*.254;
-      float r=abs(len-outer*(.983+.062*jet));
-      float shockfront=exp(-r*93./(.52+outer))+.30*exp(-r*18./(.59+outer));
-      float alpha=exp(-since*1.47);
-      col+=vec3(1.11,.44,.13)*shockfront*alpha*(1.+dust);
-      col+=ejecta(film,since,126.,58.6);
-      col+=ejecta(film,since*.75,279.,2.6);
-      col+=vec3(1.27,.32,.119)*exp(-len*6.8-since*.47)*(.65+jet);
-      col+=vec3(3.4,1.1,.26)*exp(-len*71.-since*.21);
+    if(blastReady>.5 && sec>2.24&&sec<18.02){
+      vec2 tap=.59/vec2(textureSize(layer,0));
+      vec4 gas=texture2D(layer,vUV)*.52+.12*(texture2D(layer,vUV+tap)+texture2D(layer,vUV-tap)+
+               texture2D(layer,vUV+vec2(-tap.x,tap.y))+texture2D(layer,vUV+vec2(tap.x,-tap.y)));
+      col=col*(1.-gas.a)+gas.rgb;
     }
-    col+=vec3(1.6,1.02,.56)*peak*((24.+9.*jet)*exp(-len*7.)+.97*exp(-len*1.6));
-    col+=vec3(.68,1.14,1.61)*sqrt(peak)*(7.*exp(-abs(film.y)*176.)+1.42*exp(-abs(film.y)*26.))*exp(-abs(film.x)*2.3);
+    if(since>0. && shrink>.0001){
+      vec2 q=film/shrink;
+      float r=length(q);
+      float outer=.41+pow(since,.79)*.56;
+      float shock=abs(len-outer*(.966+.051*jet));
+      col+=vec3(1.72,.56,.181)*(exp(-shock*62.)+.34*exp(-shock*17.))*exp(-since*.85);
+      float scatter=since*1.71+1.11;
+      col+=ejecta(q,scatter,124.,58.6)*2.2;
+      col+=ejecta(q,scatter*.78,342.,2.6)*1.6;
+      float fil=jets(theta+.17*sin(r*4.+sec*.1)*inward,sec);
+      float beam=pow(max(.001,fil-.04),5.8);
+      col+=mix(vec3(1.92,.47,.087),vec3(.37,.91,1.92),inward)*beam*5.*exp(-r*2.)*(1.+inward*6.);
+      col+=vec3(.6,1.24,2.9)*inward*exp(-abs(r-.69)*63.);
+    }
+    float ember=exp(-abs(sec-17.68)*4.1);
+    col+=vec3(1.69,.92,.31)*peak*(15.*exp(-len*6.)+1.85*exp(-len*1.7));
+    float flare=7.*exp(-abs(film.y)*276.)+1.31*exp(-abs(film.y)*34.);
+    col+=vec3(.61,1.04,1.66)*(sqrt(peak)+ember*.51)*flare*exp(-abs(film.x)*2.3);
+    col+=vec3(.41,.88,2.11)*ember*10.*exp(-len*74.);
     return col;
   }
   void main() {
@@ -458,9 +414,9 @@ const volume =
     float invLayer=1./(cloudLayer.y-cloudLayer.x);
     float cosine=max(0.,dot(sun,dir));
     float halo=pow(cosine,14.)*.74+pow(cosine,92.)*1.7;
-    vec3 key=mix(vec3(2.31,1.27,.59),vec3(.62,.32,.21),arid);
-    vec3 fill=mix(vec3(.119,.141,.215),vec3(.026,.033,.059),arid);
-    vec3 veiling=mix(vec3(.74,.46,.357),vec3(.211,.145,.129),arid);
+    vec3 key=mix(vec3(.84,.31,.11),vec3(.62,.32,.21),arid);
+    vec3 fill=mix(vec3(.051,.056,.091),vec3(.026,.033,.059),arid);
+    vec3 veiling=mix(vec3(.21,.12,.091),vec3(.211,.145,.129),arid);
     float transmission=1.;
     vec3 scatter=vec3(0.);
     for(int i=0;i<42;i++){
@@ -512,53 +468,58 @@ const blast =
   const vec3 axisV=vec3(0.,-.70327942,-.71091354);
   const vec3 upV=vec3(0.,.71091354,-.70327942);
   void main(){
-    float age=max(0.,finish-12.);
+
+    float sec=finish;
+    float age=max(0.,sec-4.35);
+    float inward=smoothstep(11.8,17.94,sec);
+    float burst=smoothstep(2.24,4.53,sec);
     vec3 ray=normalize(orientation*vEye);
     vec2 film=vec2(ray.x,dot(ray,upV))/max(.005,dot(ray,axisV));
-    float radius=.043+.792*(1.-exp(-age*.355))+.008*age;
-    vec2 disk=film/radius;
-    if(length(disk)>1.69){gl_FragColor=vec4(0.);return;}
+    float radius=(.025+burst*burst*.62+.43*(1.-exp(-age*.53)))*(1.-inward);
+    radius*=mix(.73,1.,smoothstep(.19,.49,rust.w));
+    vec2 disk=film/max(.0001,radius);
+    if(length(disk)>1.68||radius<.003){gl_FragColor=vec4(0.);return;}
     float jitter=texture2D(grain,gl_FragCoord.xy/128.).r;
-    float scale=2.74/samples;
+    float stepSize=2.92/samples;
     float trans=1.;
     vec3 light=vec3(0.);
-    float ageDamp=exp(-age*.487);
-    for(int i=0;i<38;i++){
-      if(float(i)>=samples || trans<.015)break;
-      float z=((float(i)+jitter)*scale-1.37);
-      vec3 p=vec3(disk*(1.+z*.155),z);
-      p.y+=.146*p.x;
-      p.y*=1.18;
-      float radius3=length(p);
-      if(radius3>1.48)continue;
-      vec3 dir=p/max(.001,radius3);
-      vec2 noise=textureLod(atlas,dir*.54+p*.124+vec3(.12,.215,.40),0.).rg;
-      vec2 macro=textureLod(atlas,p*.87+dir*.34+age*.008,0.).rg;
-      float flow=.38+noise.r*.82+noise.g*.18;
-      float shell=radius3/flow;
-      float coreFall=smoothstep(.18,.52,shell);
-      float contour=(1.-smoothstep(.78,1.15,shell))*coreFall;
-      if(contour<.001)continue;
-      vec3 s=p*2.74+dir*1.96+vec3(age*.019,.0,-age*.034)+.053*macro.r;
-      vec2 cells=textureLod(atlas,s,0.).rg;
-      float wisps=textureLod(atlas,s*3.37,0.).r;
-      float body=.39*macro.r+.27*macro.g+.38*cells.r+.18*cells.g+.27*wisps;
-      float density=contour*smoothstep(.54,1.08,body);
-      if(density<.005) continue;
-      float inner=smoothstep(.61,1.023,body)*coreFall;
-      float hot=pow(.27+macro.r,2.82)*(.26+inner);
-      float filaments=smoothstep(.18,.92,hot)*(.33+.67*wisps);
-      float shellHeat=(1.-smoothstep(.56,1.17,shell));
-      float flame=hot*shellHeat;
-      vec3 soot=vec3(.006,.014,.033)*(.52+inner);
-      vec3 glow=vec3(1.77,.318,.049)*flame+vec3(1.8,1.07,.38)*filaments*shellHeat;
-      vec3 bounce=vec3(.071,.148,.236)*(.54+dot(dir,vec3(-.46,.29,.43)))*inner;
-      float extinction=exp(-age*.175);
-      vec3 scatter=soot+bounce+glow*ageDamp*(.76+1.98*ageDamp);
-      scatter+=vec3(.96,.16,.039)*pow(filaments,2.)*extinction;
-      float extinguish=1.-exp(-scale*density*(.32+6.4*extinction));
-      light+=trans*extinguish*scatter;
-      trans*=1.-extinguish;
+    float ageDamp=exp(-age*.113);
+    float turn=inward*1.89;
+    float energy=.34+exp(-abs(sec-4.28)*1.77)*1.54;
+    for(int i=0;i<58;i++){
+      if(float(i)>=samples || trans<.012)break;
+      float z=(float(i)+jitter)*stepSize-1.46;
+      vec3 p=vec3(disk*(1.+z*.141),z);
+      p.y+=.095*p.x;
+      p.y*=1.17;
+      float r=length(p);
+      if(r>1.45)continue;
+      float twist=turn/(r+.46)+age*.036;
+      p.xy=mat2(cos(twist),sin(twist),-sin(twist),cos(twist))*p.xy;
+      vec3 dir=p/max(.0001,r);
+      vec2 n=textureLod(atlas,dir*.41+vec3(.27,.63,.13)+p*.127,0.).rg;
+      vec3 wind=dir*(.23-.022*age)+vec3(.0,-age*.043,.01*age);
+      vec2 macro=textureLod(atlas,p*.82+wind,0.).rg;
+      vec3 s=p*2.62+wind+macro.r*.19+vec3(.13,-.044,.066)*sec;
+      vec2 cell=textureLod(atlas,s,0.).rg;
+      float fine=textureLod(atlas,s*3.42,0.).r;
+      float edge=r/(.39+.78*n.r+.18*n.g);
+      float turbulence=macro.r*.52+macro.g*.21+cell.r*.30+cell.g*.13+fine*.19;
+      float boundary=turbulence-.68*edge;
+      float density=smoothstep(.003,.42,boundary)*(1.-smoothstep(.84,1.32,edge));
+      if(density<.004)continue;
+      float chimney=max(.0,1.25-edge);
+      float temperature=chimney*.75+.24*cell.r+.68*macro.r+.24*fine-.49*turbulence+.13*n.r;
+      temperature+=.045*exp(-age*.64)-.15*(1.-ageDamp)+.46*(n.g-.5)+.31*(cell.g-.5);
+      float hot=smoothstep(.48,1.08,temperature);
+      float rim=smoothstep(.08,.41,boundary)*(1.-smoothstep(.41,.81,boundary));
+      vec3 soot=vec3(.013,.018,.027)+vec3(.109,.105,.112)*rim*(.64+dir.y*.32);
+      vec3 fire=vec3(2.8,.183,.009)*pow(hot,2.)+vec3(5.6,2.07,.19)*pow(hot,5.)+vec3(5.9,5.41,2.39)*pow(hot,12.);
+      vec3 ion=vec3(.42,1.74,5.32)*hot*hot+vec3(3.,3.89,5.)*pow(hot,6.);
+      vec3 source=soot+mix(fire*ageDamp,ion,inward)*energy;
+      float attenuation=1.-exp(-stepSize*density*mix(6.3,2.8,inward));
+      light+=trans*attenuation*source;
+      trans*=1.-attenuation;
     }
     gl_FragColor=vec4(light,1.-trans);
   }
@@ -605,6 +566,11 @@ const smooth = (lo, hi, x) => THREE.MathUtils.smoothstep(x, lo, hi)
 const lerp = THREE.MathUtils.lerp
 const v = (value) => ({ value })
 
+// With the stack close to the pilot, maintain room for the lower limb above its tip.
+export function planetElevation(z) {
+  const high = Math.atan2(55, Math.max(33, 95 + z)) + 0.218
+  return 0.665 + 0.5 * (high - 0.665 + Math.hypot(high - 0.665, 0.044))
+}
 function body(target, yaw, pitch, radius) {
   const h = Math.cos(pitch)
   target.set(h * Math.sin(yaw), Math.sin(pitch), -h * Math.cos(yaw), Math.sin(radius))
@@ -783,11 +749,10 @@ export function createSky(scene, renderer, low = false) {
     sun.set(-0.48, 0.23, -0.85).normalize()
     second.set(0.64, 0.41, -0.81).normalize()
     if (finale) {
-      const collapse = smooth(9, 11.88, u.finish.value) ** 1.45
       const portrait = 1 - smooth(0.53, 1.22, camera.aspect)
       // Keep both limbs inside the portrait glass, including on tall phones.
       const size = Math.min(lerp(0.53, 0.355, portrait), Math.atan(0.636 * camera.aspect))
-      body(rust, 0, -0.78, lerp(size, 0.016, collapse))
+      body(rust, 0, -0.78, size)
       // The surviving Earth sits above and left of the impact sightline.
       const px = Math.max(-0.836, -camera.aspect * 0.7 + lerp(0.174, 0.148, portrait))
       const py = lerp(0.344, 0.537, portrait)
@@ -835,7 +800,12 @@ export function createSky(scene, renderer, low = false) {
         second.set(-0.56, 0.36, -0.81).normalize()
       } else {
         body(blue, 0, pitch, horizon)
-        body(rust, 0.028 + 0.012 * orbit, 0.49 - 0.145 * orbit, 0.245 + 0.135 * orbit)
+        body(
+          rust,
+          0.04 * orbit,
+          lerp(planetElevation(pos.z), 0.345, smooth(10, 7600, y)),
+          0.162 + 0.218 * orbit,
+        )
       }
     }
     if (renderer) renderer.getDrawingBufferSize(size)
@@ -843,9 +813,9 @@ export function createSky(scene, renderer, low = false) {
     u.aspectPx.value = (2 * camera.projectionMatrixInverse.elements[5]) / Math.max(1, size.y)
     // At the burst, reuse the troposphere buffer for expanding ejecta.
     // The two volume passes never run in the same frame.
-    if (finale && ready && renderer && u.finish.value > 12) {
-      const scale = Math.min(low ? 0.36 : 0.52, (low ? 484 : 865) / Math.max(1, size.x))
-      u.samples.value = low ? 18 : 33
+    if (finale && ready && renderer && u.finish.value > 2.24 && u.finish.value < 18.02) {
+      const scale = Math.min(low ? 0.36 : 0.61, (low ? 484 : 1080) / Math.max(1, size.x))
+      u.samples.value = low ? 23 : 49
       target.setSize(Math.max(1, Math.round(size.x * scale)), Math.max(1, Math.round(size.y * scale)))
       const previous = renderer.getRenderTarget()
       renderer.setRenderTarget(target)

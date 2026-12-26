@@ -26,7 +26,7 @@ export function createCity(scene) {
     const y = camera.position.y
     time.value = t
     damage.update(t, y, age)
-    skyline.update(y)
+    skyline.update(y, t)
     route.update(y)
     site.update(y)
     autos.update(y, t)
@@ -35,5 +35,5 @@ export function createCity(scene) {
     works.update(y, t)
   }
   update(0, 0, { position: { y: 1.7 } })
-  return { group, update }
+  return { group, update, damage }
 }
