@@ -813,13 +813,41 @@ function loop(now) {
   requestAnimationFrame(loop)
 }
 async function start() {
-  let loaded = 0,
-    missing = []
-  T.DefaultLoadingManager.onProgress = (_, n, all) => {
-    loaded = n / all
-    ui.loadbar.style.width = 15 + 70 * loaded + '%'
+  // Stream the destination while the pilot walks. Only the city, flight crew
+  // and the visible disk of Vesper are needed to enter the opening shot.
+  let finish,
+    pending = 0,
+    requested = 0
+  const loading = new Promise((resolve) => {
+    finish = resolve
+  })
+  const missing = []
+  const firstScene = (url) =>
+    !/\/(sand(?:-[nr])?\.jpg|basalt(?:-[nr])?\.jpg|earth\.png|ocean-weather\.webp)$/.test(url)
+  const manager = T.DefaultLoadingManager
+  const startItem = manager.itemStart.bind(manager)
+  manager.itemStart = (url) => {
+    if (firstScene(url)) {
+      pending++
+      requested++
+    }
+    startItem(url)
   }
-  T.DefaultLoadingManager.onError = (u) => missing.push(u)
+  const updateProgress = () => {
+    if (ready) return
+    const pct = Math.round(9 + (83 * (requested - pending)) / Math.max(1, requested))
+    ui.loadbar.style.width = pct + '%'
+    set(ui.label, 'PREPARING FLIGHT   ' + pct + '%')
+  }
+  manager.onProgress = (url) => {
+    if (firstScene(url)) pending--
+    updateProgress()
+    if (pending === 0) finish()
+  }
+  manager.onError = (url) => {
+    if (firstScene(url)) missing.push(url)
+    else console.warn('Destination texture unavailable', url)
+  }
   renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', alpha: false })
   renderer.toneMapping = T.ACESFilmicToneMapping
   renderer.shadowMap.enabled = true
@@ -839,16 +867,13 @@ async function start() {
   post = optics(renderer)
   sky = createSky(scene, renderer)
   resize()
-  let loading = new Promise((resolve) => {
-    T.DefaultLoadingManager.onLoad = resolve
-  })
   city = createCity(scene)
   site = launchSite(scene)
   command = missionControl(scene)
   people = createPeople(scene, camera)
   cabin = deck(scene, people.mara)
   arid = desert(scene)
-  ui.loadbar.style.width = '38%'
+  updateProgress()
   await Promise.all([
     people.ready,
     loading,

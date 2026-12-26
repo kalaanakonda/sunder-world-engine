@@ -471,7 +471,16 @@ function triangle() {
 export function createSky(scene, renderer, low = false) {
   const loader = new THREE.TextureLoader()
   function load(name, color = false) {
-    const t = loader.load(new URL('./sky/' + name, import.meta.url).href)
+    const t = new THREE.Texture()
+    const late = name === 'earth.png' || name === 'ocean-weather.webp'
+    function request() {
+      loader.load(new URL('./sky/' + name, import.meta.url).href, (texture) => {
+        t.image = texture.image
+        t.needsUpdate = true
+      })
+    }
+    if (late) queueMicrotask(request)
+    else request()
     t.wrapS = t.wrapT = THREE.RepeatWrapping
     if (color) t.colorSpace = THREE.SRGBColorSpace
     t.anisotropy = 2
