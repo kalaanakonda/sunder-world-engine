@@ -273,8 +273,7 @@ h2 {
 #sub,
 #cue,
 #center,
-#tracking,
-#orbit {
+#tracking {
   position: absolute;
   left: 50%;
   top: 50%;
@@ -394,11 +393,6 @@ kbd {
   border: 2px solid var(--gold);
   background: transparent;
   border-radius: 0;
-}
-#orbit {
-  width: min(68vw, 96vh);
-  border: 1px solid #94c9ce6b;
-  box-shadow: 0 10px 120px #040b12b8;
 }
 #outro {
   display: none;
@@ -541,9 +535,6 @@ kbd {
   }
   nav button {
     padding: 0 6px;
-  }
-  #orbit {
-    width: 96vw;
   }
   #objective {
     max-width: 64vw;

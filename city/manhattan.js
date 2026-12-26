@@ -186,7 +186,8 @@ function escape(b, m, x, z, s, floors, floorH) {
     }
     b.box(m.metal, c, x + s * 1.44, y + 1.11, z, 0.072, 0.06, 5.84)
     b.box(m.metal, c, x + s * 1.44, y + 0.43, z, 0.052, 0.04, 5.84)
-    for (let i = 0; i <= 22; i++) b.box(m.metal, c, x + s * 1.44, y + 0.55, z - 2.85 + i * 0.26, 0.032, 1.1, 0.032)
+    for (let i = 0; i <= 22; i++)
+      b.box(m.metal, c, x + s * 1.44, y + 0.55, z - 2.85 + i * 0.26, 0.032, 1.1, 0.032)
     if (f + 1 < floors) {
       for (const i of [0.26, 1.13])
         b.beam(m.metal, c, V(x + s * i, y, z - 1.95), V(x + s * i, y + floorH, z + 1.95), 0.09)
@@ -290,42 +291,97 @@ function trim(b, m, x, z, w, d, y, h, n, style, s) {
     }
   }
 }
+function spireGlass(b, m, x, y, z, w, d, h) {
+  const roof = V(x + 0.19 * w, y + h, z - 0.14 * d)
+  const base = [
+    V(x - w * 0.5, y, z + d * 0.5),
+    V(x + w * 0.5, y, z + d * 0.5),
+    V(x + w * 0.5, y, z - d * 0.5),
+    V(x - w * 0.5, y, z - d * 0.5),
+  ]
+  const ring = base.map((p) => p.clone().lerp(roof, 0.72))
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4
+    b.quad(m.facade[0], 0x93bcd1, base[i], base[j], ring[j], ring[i], [0, 0, 0.89, h / 34])
+    b.tri(m.simple, 0x647681, ring[i], ring[j], roof)
+    for (let k = 0; k < 5; k++) {
+      const foot = base[i].clone().lerp(base[j], k * 0.2)
+      b.beam(m.simple, k === 0 ? 0xb9b6ad : 0x555e64, foot, roof, k === 0 ? 0.58 : 0.18)
+    }
+    for (let jn = 0; jn < 7; jn++) {
+      const u = jn * 0.116
+      b.beam(m.metal, 0xa6a698, base[i].clone().lerp(roof, u), base[j].clone().lerp(roof, u), 0.19)
+    }
+  }
+  b.cylinder(m.metal, 0x9b9b95, roof.x, roof.y + 8, roof.z, 0.39, 17, 8, 0.14)
+  b.cylinder(m.light, tint(0xff3317, 6), roof.x, roof.y + 16.7, roof.z, 0.39, 0.77, 8)
+}
+
 function avenue(b, m, R) {
   // Side, block center, frontage, depth, facade family, floors, stepped crown.
   const plan = [
-    [-1, 81, 28, 29, 0, 18],
-    [1, 82, 31, 34, 2, 13],
-    [-1, 44, 28, 26, 1, 9],
-    [1, 43, 29, 27, 0, 21],
-    [-1, 9, 31, 32, 2, 11],
-    [1, 9, 28, 27, 1, 8],
-    [-1, -30, 33, 26, 0, 19],
-    [1, -25, 31, 29, 2, 26, 1],
-    [-1, -71, 30, 27, 1, 6],
-    [1, -68, 26, 25, 0, 12],
-    [-1, -108, 25, 31, 2, 11],
-    [1, -106, 30, 28, 1, 7],
-    [-1, -142, 22, 25, 0, 14],
-    [1, -144, 28, 32, 2, 17],
+    [-1, 81, 28, 29, 0, 62],
+    [1, 82, 31, 34, 2, 46, 1],
+    [-1, 44, 28, 26, 1, 33],
+    [1, 43, 29, 27, 0, 67],
+    [-1, 9, 31, 32, 2, 48, 1],
+    [1, 9, 28, 27, 1, 37],
+    [-1, -30, 33, 26, 0, 72],
+    [1, -25, 31, 29, 2, 57, 1],
+    [-1, -71, 30, 27, 1, 24],
+    [1, -68, 26, 25, 0, 40],
+    [-1, -108, 25, 31, 2, 12],
+    [1, -106, 30, 28, 1, 23],
+    [-1, -142, 22, 25, 0, 27],
+    [1, -144, 28, 32, 2, 29],
   ]
   plan.forEach(([s, z, d, w, style, n, spire], i) => {
     const x = s * ((z < -49 ? 29 : 18.5) + w / 2),
       f = 3.56
-    const size = n > 15 ? Math.round(n * 0.47) : n
+    const size = n > 15 ? Math.min(style === 1 ? 10 : 16, Math.round(n * 0.41)) : n
     lobby(b, m, R, x, z, w, d, s, style, i >> 1)
     const color = style === 0 ? 0xdee7f2 : style === 1 ? 0xf4e1cb : 0xfff4dd
     shell(b, m, x, z, w, d, 6.37, size * f, style, color)
     trim(b, m, x, z, w, d, 6.37, size * f, size, style, s)
-    if (style === 1) escape(b, m, x - (s * w) / 2, z - d * 0.2, -s, Math.min(9, size), f)
+    if (style === 1) escape(b, m, x - (s * w) / 2, z + d * (z === 9 ? 0.24 : -0.2), -s, Math.min(9, size), f)
     let y = 6.37 + size * f
-    if (n > size) {
-      w -= R(3.4, 6.2)
-      d -= R(3.3, 6.1)
-      shell(b, m, x, z, w, d, y, (n - size) * f, style, color, 0.25)
-      trim(b, m, x, z, w, d, y, (n - size) * f, n - size, style, s)
-      y += (n - size) * f
+    const upper = style === 1 ? (s > 0 ? 0 : 2) : style
+    let remaining = n - size
+    const stages = remaining > 35 ? 4 : remaining > 16 ? 3 : remaining > 0 ? 2 : 0
+    for (let tier = 0; tier < stages; tier++) {
+      const floors = tier === stages - 1 ? remaining : Math.ceil(remaining * (tier === 0 ? 0.46 : 0.55))
+      remaining -= floors
+      const setback = tier === 0 ? R(3.7, 5.1) : R(1.7, 3.2)
+      w -= setback
+      d -= setback * 0.91
+      b.box(m.simple, 0x444640, x, y + 0.26, z, w + 1.24, 0.65, d + 1.24)
+      shell(b, m, x, z, w, d, y, floors * f, upper, upper === 0 ? 0xe0edf1 : 0xf1e7d9, (tier % 4) * 0.25)
+      trim(b, m, x, z, w, d, y, floors * f, floors, upper, s)
+      for (const side of [-1, 1]) {
+        const x1 = x + side * w * 0.5
+        const edge = y + 0.79
+        b.box(m.metal, 0x6d7475, x1, edge, z, 0.31, 0.68, d + 0.49)
+        b.box(m.light, tint(0xffcc88, 1.41), x1 + side * 0.17, edge, z, 0.044, 0.112, d - 0.91)
+        b.box(m.light, tint(0xffcc88, 1.41), x, edge, z + side * (d * 0.5 + 0.13), w - 0.91, 0.112, 0.044)
+        if (upper === 0) {
+          for (let k = 0; k < 2; k++) {
+            const h0 = y + floors * f * k * 0.5,
+              h1 = h0 + floors * f * 0.5
+            const reverse = (k % 2 ? 1 : -1) * 0.47 * d
+            b.beam(
+              m.simple,
+              0x8e918e,
+              V(x1 + 0.37 * side, h0, z + reverse),
+              V(x1 + 0.37 * side, h1, z - reverse),
+              0.29,
+            )
+          }
+        }
+      }
+      y += floors * f
     }
-    if (spire) crown(b, m, x, y, z, w * 0.83, d * 0.85, 28)
+    if (spire) crown(b, m, x, y, z, w * 0.94, d * 0.97, 36)
+    else if (n >= 30) spireGlass(b, m, x, y, z, w, d, n * 0.58)
     else rooftop(b, m, R, x, z, w, d, y, style, true)
     if (z <= -49) {
       b.deck(m.road, 0xd8d8d8, x, 0.017, z, w + 5, d + 3, [0, 0, w / 5, d / 5])
@@ -364,9 +420,10 @@ function skyline(b, m, R, x, z, w, d, height, near) {
       d *= 0.81
     }
   }
-  if (near) rooftop(b, m, R, x, z, w, d, y, style)
+  if (height > 165 && near) spireGlass(b, m, x, y, z, w, d, 22 + height * 0.036)
+  else if (near) rooftop(b, m, R, x, z, w, d, y, style)
   else b.box(m.simple, 0x71787a, x, y + 1.4, z, w * 0.52, 3.8, d * 0.42)
-  if (height > 128 && R() < 0.52) {
+  if (height > 128 && (!near || height <= 165) && R() < 0.52) {
     b.box(m.simple, 0xa39e95, x, y + 6, z, 3.3, 10.4, 3.3)
     b.box(m.simple, 0x817c6f, x, y + 16, z, 0.56, 20, 0.56)
     b.box(m.light, tint(0xff5133, 4), x, y + 26, z, 0.85, 1.1, 0.85)
@@ -398,7 +455,8 @@ function suspension(b, m, cx, cz, a, span) {
     for (let i = -72; i <= 72; i++) {
       const x = (i / 60) * span
       const h =
-        31 + 61 * Math.pow(Math.min(1, Math.abs(i) > 30 ? Math.abs(60 - Math.abs(i)) / 30 : Math.abs(i) / 30), 2)
+        31 +
+        61 * Math.pow(Math.min(1, Math.abs(i) > 30 ? Math.abs(60 - Math.abs(i)) / 30 : Math.abs(i) / 30), 2)
       const q = p(x, h, side * 10.8)
       if (last) b.beam(m.simple, cable, last, q, 1.01)
       if (i % 2 === 0) b.beam(m.simple, cable, q, p(x, 25, side * 10.8), 0.31)
@@ -423,7 +481,13 @@ function harbor(b, m) {
       for (const dir of [-1, 1]) {
         b.beam(m.simple, red, V(ax + 7, 2, az + dir * 7), V(ax, 31, az + dir * 3), 2)
         b.beam(m.simple, red, V(ax - 7, 2, az + dir * 7), V(ax, 31, az + dir * 3), 2)
-        b.beam(m.simple, red, V(ax + side * 14, 35, az + dir * 2.4), V(ax - side * 48, 38, az + dir * 2.4), 1.91)
+        b.beam(
+          m.simple,
+          red,
+          V(ax + side * 14, 35, az + dir * 2.4),
+          V(ax - side * 48, 38, az + dir * 2.4),
+          1.91,
+        )
         b.beam(m.simple, slate, V(ax + side * 6, 55, az + dir), V(ax - side * 44, 38, az + dir * 2.4), 0.46)
         b.beam(m.simple, red, V(ax + side * 6, 55, az + dir), V(ax, 29, az + dir * 2.4), 1.01)
       }
@@ -492,7 +556,8 @@ function harbor(b, m) {
     const a = 0.071,
       dx = s * 257 * Math.cos(a),
       dz = -692 - s * 257 * Math.sin(a)
-    for (let i = 0; i < 5; i++) b.box(m.simple, 0x9a8a77, dx, 12 - i * 3, dz, 18 + i * 2.6, 3.2, 36 + i * 2.3, a)
+    for (let i = 0; i < 5; i++)
+      b.box(m.simple, 0x9a8a77, dx, 12 - i * 3, dz, 18 + i * 2.6, 3.2, 36 + i * 2.3, a)
     b.box(m.simple, 0x8d7b67, dx, 76, dz, 13.3, 4.2, 32.6, a)
     for (const q of [-1, 1]) {
       const px = dx + Math.sin(a) * q * 11,
@@ -517,7 +582,9 @@ function beacon(b, m, x, z, h, d, phase) {
     const sides = []
     for (let i = 0; i <= n; i++) {
       const a = (i * tau) / n + phase
-      sides.push(V(x + Math.cos(a) * radius, h * h0 + (k === 5 ? Math.cos(a) * 13 : 0), z + Math.sin(a) * radius))
+      sides.push(
+        V(x + Math.cos(a) * radius, h * h0 + (k === 5 ? Math.cos(a) * 13 : 0), z + Math.sin(a) * radius),
+      )
     }
     return sides
   }
@@ -636,7 +703,16 @@ export function boroughs(group, m) {
   const roads = 0x454543
   for (const [x0, x1, z0, z1, density] of lands) {
     const region = density === 1 ? inner : far
-    region.box(m.simple, roads, (x0 + x1) / 2, density === 1 ? -3.8 : -7.8, (z0 + z1) / 2, x1 - x0, 7.34, z1 - z0)
+    region.box(
+      m.simple,
+      roads,
+      (x0 + x1) / 2,
+      density === 1 ? -3.8 : -7.8,
+      (z0 + z1) / 2,
+      x1 - x0,
+      7.34,
+      z1 - z0,
+    )
     const blockW = 94,
       blockD = 65
     if (density !== 1)
@@ -691,8 +767,9 @@ export function boroughs(group, m) {
             const w = (bw / cols) * R(0.69, 0.96),
               d = (bd / rows) * R(0.66, 0.95)
             let h = (R(17, 36) + Math.pow(R(), 3) * R(79, 161)) * density * cluster
-            if (az < 0 && Math.abs(ax) < 235) h = Math.min(h, 91)
-            if (az < -55 && az > -175 && Math.abs(ax) < 245) h = Math.min(h, 61)
+            h *= density === 1 ? 1.42 : 1.21
+            if (az < 0 && Math.abs(ax) < 235) h = Math.min(h, 149)
+            if (az < -55 && az > -175 && Math.abs(ax) < 245) h = Math.min(h, 111)
             if (backdrop) {
               if (R() < 0.19) continue
               const main = R() < 0.48 ? stone : dark
@@ -718,9 +795,9 @@ export function boroughs(group, m) {
     }
   }
   inner.box(m.simple, 0x69665c, 0, -3.3, -189, 178, 6.48, 31)
-  beacon(inner, m, 134, 184, 228, 47, 0.32)
-  beacon(inner, m, -126, 281, 255, 51, 0.05)
-  beacon(inner, m, 233, -3, 184, 47, 0.47)
+  beacon(inner, m, 134, 184, 367, 61, 0.32)
+  beacon(inner, m, -126, 281, 452, 64, 0.05)
+  beacon(inner, m, 233, -3, 324, 61, 0.47)
   harbor(outer, m)
   highway(outer, m)
   coastline(far, m)

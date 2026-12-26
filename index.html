@@ -4,13 +4,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
     <meta property="og:image" content="https://kalaanakonda.github.io/sunder-world-engine/cover.jpg" />
-    <meta property="og:title" content="SUNDER · The Last World Engine" />
+    <meta property="og:title" content="SUNDER · Incursion" />
     <meta
       name="description"
-      content="Cross a crowded Manhattan, fly the last world engine through two atmospheres and separate Earth and Vesper before impact. A first-person WebGL mission."
+      content="Escape Manhattan under fire and dive into the heart of a second Earth. A first-person WebGL mission."
     />
     <meta name="theme-color" content="#090e12" />
-    <title>SUNDER · The Last World Engine</title>
+    <title>SUNDER · Incursion</title>
     <link rel="stylesheet" href="./ui.css" />
     <link rel="icon" type="image/svg+xml" href="./mark.svg" />
     <script type="importmap">
@@ -34,9 +34,9 @@
     </header>
     <main>
       <div id="titlecard">
-        <div class="tag"><i></i>THE LAST WORLD ENGINE</div>
+        <div class="tag"><i></i>INCURSION</div>
         <h1>SUNDER</h1>
-        <div class="intro">Two worlds on a collision course.<br />One engine left to launch.</div>
+        <div class="intro">A second Earth is firing on Manhattan.<br />Carry the reactor to its core.</div>
       </div>
       <div id="paused">
         <div class="tag">MISSION PAUSED</div>
@@ -48,8 +48,8 @@
         </div>
       </div>
       <button id="play" disabled>
-        <span id="label">PREPARING FLIGHT</span><svg viewBox="0 0 30 16"><path d="M1 8h26m-7-7 7 7-7 7" /></svg
-        ><i id="loadbar"></i>
+        <span id="label">PREPARING FLIGHT</span
+        ><svg viewBox="0 0 30 16"><path d="M1 8h26m-7-7 7 7-7 7" /></svg><i id="loadbar"></i>
       </button>
       <button id="restart">Restart mission</button>
     </main>
@@ -72,7 +72,7 @@
       <div id="readout"></div>
       <div id="sub"></div>
       <div id="action"><i></i><span></span></div>
-      <canvas id="orbit" width="1024" height="530"></canvas>
+
       <div id="touch">
         <button id="pauseTouch" title="Pause" aria-label="Pause">Ⅱ</button>
         <div id="stick"><div></div></div>
@@ -81,7 +81,7 @@
     </section>
     <section id="outro">
       <div class="tag">MISSION COMPLETE</div>
-      <h2>Two stable orbits</h2>
+      <h2>Incursion over</h2>
       <div id="results"></div>
       <button id="again">PLAY AGAIN &nbsp; ↗</button>
     </section>

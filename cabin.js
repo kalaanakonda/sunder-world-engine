@@ -68,8 +68,16 @@ function drawPanel(c, w, h, t = 0, phase = 'brief', alt = 0, speed = 0, heat = 0
   c.font = 'bold 22px monospace'
   c.fillText(
     'M  /  01    ' +
-      ({ brief: 'STANDBY', lift: 'ASCENT', space: 'TRANSFER', entry: 'REENTRY', land: 'DESCENT' }[phase] ||
-        'FLIGHT'),
+      ({
+        brief: 'STANDBY',
+        lift: 'ASCENT',
+        space: 'TRANSFER',
+        entry: 'REENTRY',
+        land: 'BREACH',
+        walk: 'CORE',
+        control: 'JUMP',
+        end: 'ORBIT',
+      }[phase] || 'FLIGHT'),
     20,
     28,
   )
@@ -85,14 +93,18 @@ function drawPanel(c, w, h, t = 0, phase = 'brief', alt = 0, speed = 0, heat = 0
     c.textAlign = 'left'
     c.fillStyle = mute
     c.font = '24px monospace'
-    c.fillText(i ? 'VEL' : 'ALT', 306, 129 + 112 * i)
+    c.fillText(i ? 'VEL' : alt < 0 ? 'DEPTH' : 'ALT', 306, 129 + 112 * i)
     c.fillStyle = '#f7fff9'
     c.textAlign = 'right'
     c.font = 'bold 63px monospace'
-    c.fillText(Math.abs(Math.round(i ? speed : alt)).toLocaleString('en-US'), 645, 154 + i * 112)
+    c.fillText(
+      Math.abs(Math.round(i ? speed : alt < 0 ? alt * 1.19 : alt)).toLocaleString('en-US'),
+      645,
+      154 + i * 112,
+    )
     c.font = '21px monospace'
     c.fillStyle = cyan
-    c.fillText(i ? 'M/S' : 'M', 711, 153 + i * 112)
+    c.fillText(i ? 'M/S' : alt < 0 ? 'KM' : 'M', 711, 153 + i * 112)
   }
   c.fillStyle = '#38505a'
   c.fillRect(302, 193, 420, 2)
@@ -409,7 +421,11 @@ export function canopy(root) {
   return (t, phase, y, heat) => {
     m.uniforms.time.value = t
     m.uniforms.density.value =
-      phase === 'entry' ? heat * heat : phase === 'lift' ? 0.43 * sm(250, 750, y) * (1 - sm(1350, 3100, y)) : 0
+      phase === 'entry'
+        ? heat * heat
+        : phase === 'lift'
+          ? 0.43 * sm(250, 750, y) * (1 - sm(1350, 3100, y))
+          : 0
     m.uniforms.temp.value = phase === 'entry' ? sm(0.25, 0.68, heat) : 0
     shards.visible = m.uniforms.density.value > 0.03
     guide.material.opacity = 0.05 + 0.06 * sm(2500, 11000, y)

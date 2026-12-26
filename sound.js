@@ -2,44 +2,42 @@ const takes = {
   vale: [
     1,
     [
-      "Pilot, look up. That's Vesper. We have one launch window left.",
-      "The avenue's clear. Head straight for the tower. I'll meet you at the gate.",
-      "You're carrying the last world engine. Get it into solid rock.",
-      "Ignition confirmed. You're clear of the tower.",
-      "I've got your signal back. How's the ground out there?",
-      'Both worlds are moving. My God, look at that sky.',
+      'Incoming! Get to launch control. Stay in the middle of the avenue.',
+      'Both Earths are firing. Meridian One is our last ship.',
+      'Take this key. Drop the reactor into their core, then get clear.',
+      'Missiles crossing your nose. Keep climbing, Meridian.',
     ],
   ],
   mara: [
     179,
     [
-      "Flight deck to ground. We've got a pilot. Seal the hatch.",
-      'Three. Two. One. Light it.',
-      "There's light down there. Along the river. Those are villages.",
-      "Heat shield's holding. Keep us inside the corridor.",
-      'Crosswind from the west. Line up and brake before touchdown.',
-      "We're down. Deploy the engine, then link both magnetic fields.",
-      'Two suns. Two stable orbits. We made it.',
+      'Reactor secured. Get in the left seat. I’ll cover navigation.',
+      'Seals green. Hold on. We’re going straight through the barrage.',
+      'There it is. Another Earth. Look at all those launches.',
+      'Entering their atmosphere. Keep our heat shield aligned.',
+      'There’s the breach. We’re going down through the crust.',
+      'Inner core dead ahead. Your key is live. Release the reactor.',
+      'Contact! Hit the light drive. Now!',
+      'We made it out. Look down.',
     ],
   ],
 }
 const cues = {
   vale: [
     [0, 5.65],
-    [6, 5.65],
-    [12.25, 5],
-    [19.7, 3.9],
-    [26, 3.65],
-    [30.1, 5.5],
+    [6.47, 5.12],
+    [12.11, 5.55],
+    [18.52, 5.06],
   ],
   mara: [
-    [0.5, 5.15],
-    [6.16, 5.46],
-    [12.27, 5.5],
-    [18.5, 5.12],
-    [24.2, 5.5],
-    [30.1, 5.6],
-    [36.8, 4.9],
+    [0, 5.55],
+    [6.23, 5.4],
+    [12.22, 5.31],
+    [19.18, 4.4],
+    [25.58, 3.95],
+    [30.14, 5.35],
+    [36.97, 4.5],
+    [44.62, 2.9],
   ],
 }
 export function mixer() {
@@ -60,13 +58,17 @@ export function mixer() {
     lastFoot = 0
   const sub = document.getElementById('sub')
   const ready = Promise.all(
-    ['street', 'burn', 'vale', 'mara', 'wind', 'score', 'heli', 'hatch', 'drill'].map(async (name) => {
-      try {
-        buffers[name] = await ctx.decodeAudioData(await (await fetch('audio/' + name + '.mp3')).arrayBuffer())
-      } catch (e) {
-        console.warn(name, e)
-      }
-    }),
+    ['street', 'burn', 'vale', 'mara', 'wind', 'score', 'heli', 'hatch', 'blast', 'pass'].map(
+      async (name) => {
+        try {
+          buffers[name] = await ctx.decodeAudioData(
+            await (await fetch('audio/' + name + '.mp3')).arrayBuffer(),
+          )
+        } catch (e) {
+          console.warn(name, e)
+        }
+      },
+    ),
   )
   function node(buffer, volume, loop = false, rate = 1, cut = 18000, high = false) {
     const src = ctx.createBufferSource(),

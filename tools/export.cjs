@@ -19,11 +19,11 @@ const fs = require('fs')
       sim.play(true)
       sim.pause()
     })
-    for (let desert of [false, true]) {
-      let path = desert ? 'vesper.tris' : 'meridian.tris',
+    {
+      let path = 'meridian.tris',
         out = fs.openSync(path, 'w')
-      await p.exposeFunction(desert ? 'saveB' : 'saveA', (x) => fs.writeSync(out, Buffer.from(x, 'base64')))
-      let total = await p.evaluate(async (desert) => {
+      await p.exposeFunction('saveA', (x) => fs.writeSync(out, Buffer.from(x, 'base64')))
+      let total = await p.evaluate(async () => {
         const T = await import('three')
         let a = new T.Vector3(),
           b = new T.Vector3(),
@@ -40,25 +40,24 @@ const fs = require('fs')
           if (!n) return
           const bytes = new Uint8Array(batch.buffer, 0, n * 4)
           let s = ''
-          for (let i = 0; i < bytes.length; i += 16384) s += String.fromCharCode(...bytes.subarray(i, i + 16384))
-          pending.push((desert ? window.saveB : window.saveA)(btoa(s)))
+          for (let i = 0; i < bytes.length; i += 16384)
+            s += String.fromCharCode(...bytes.subarray(i, i + 16384))
+          pending.push(window.saveA(btoa(s)))
           total += n / 12
           n = 0
         }
-        const g = desert ? sim.arid.root : sim.scene
+        const g = sim.scene
         g.updateMatrixWorld(true)
         function visit(o) {
-          if (
-            o === sim.camera ||
-            o === sim.cabin.root ||
-            o === sim.people.crowd ||
-            o === sim.arid.tender.ship ||
-            o === sim.arid.engine.root ||
-            (!desert && o === sim.arid.root)
-          )
+          if (o === sim.camera || o === sim.cabin.root || o === sim.people.crowd || o === sim.abyss.root)
             return
           if (!o.visible && o !== g) return
-          if (o.isMesh && o.material.isMeshStandardMaterial && !o.material.transparent && !o.material.alphaTest) {
+          if (
+            o.isMesh &&
+            o.material.isMeshStandardMaterial &&
+            !o.material.transparent &&
+            !o.material.alphaTest
+          ) {
             let geo = o.geometry,
               pos = geo.attributes.position,
               index = geo.index,
@@ -72,7 +71,8 @@ const fs = require('fs')
                 if (o.instanceColor) o.getColorAt(j, ic)
               }
               let { elements: e } = model
-              if (o.isInstancedMesh && (Math.abs(e[12]) > 75 || Math.abs(e[14] + 27) > 123 || e[13] > 98)) continue
+              if (o.isInstancedMesh && (Math.abs(e[12]) > 75 || Math.abs(e[14] + 27) > 123 || e[13] > 98))
+                continue
               for (let k = 0; k < (index?.count || pos.count); k += 3) {
                 const l = index ? index.getX(k) : k
                 a.fromBufferAttribute(pos, l).applyMatrix4(model)
@@ -107,7 +107,7 @@ const fs = require('fs')
         flush()
         await Promise.all(pending)
         return total
-      }, desert)
+      })
       fs.closeSync(out)
       console.log(path, total)
     }

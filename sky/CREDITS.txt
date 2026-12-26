@@ -11,7 +11,8 @@ Original asset
 https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a002900/a002915/bluemarble-2048.png
 
 Original procedural assets
-caldera.webp        Vesper relief, mineral deposits, polar ice and coastal lights
+caldera.webp        Vesper ocean shelves, forests, mountain ranges and coastal lights
+crust.webp          Vesper fracture widths, strain and tectonic plate IDs
 jetstream.webp      Vesper storm systems
 ocean-weather.webp  Earth storm systems
 volume.bin          Tileable 96³ two-channel cloud density and erosion field

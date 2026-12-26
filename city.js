@@ -5,6 +5,7 @@ import { launchWorks } from './city/launch.js'
 import { traffic } from './city/traffic.js'
 import { rescue, drift } from './city/search.js'
 import { utilities } from './city/works.js'
+import { ruptures } from './city/rupture.js'
 import { promenade } from './city/street.js'
 
 export function createCity(scene) {
@@ -13,6 +14,7 @@ export function createCity(scene) {
   scene.add(group)
   const time = { value: 0 }
   const m = materials(time)
+  const damage = ruptures(group, m, time)
   const skyline = boroughs(group, m)
   const route = promenade(group, m)
   const site = launchWorks(group, m)
@@ -20,9 +22,10 @@ export function createCity(scene) {
   const heli = rescue(group, m),
     dust = drift(group, m),
     works = utilities(group, m)
-  function update(t, dt, camera) {
+  function update(t, dt, camera, age = t) {
     const y = camera.position.y
     time.value = t
+    damage.update(t, y, age)
     skyline.update(y)
     route.update(y)
     site.update(y)

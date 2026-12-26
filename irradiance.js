@@ -24,9 +24,9 @@ async function volume(name) {
   tex.needsUpdate = true
   return tex
 }
-export async function bakeLight(earth, desert) {
+export async function bakeLight(earth) {
   if (!window.DecompressionStream) return
-  const [cityMap, desertMap] = await Promise.all(['meridian', 'vesper'].map(volume))
+  const cityMap = await volume('meridian')
   let seen = new Set()
   function connect(obj, map) {
     const m = obj.material
@@ -59,5 +59,4 @@ export async function bakeLight(earth, desert) {
     m.needsUpdate = true
   }
   earth.forEach((o) => o.traverse((mesh) => connect(mesh, cityMap)))
-  desert.traverse((mesh) => connect(mesh, desertMap))
 }

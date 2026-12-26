@@ -5,11 +5,12 @@ import { createPeople } from './people.js'
 import { createSky } from './sky.js'
 import { bakeLight } from './irradiance.js'
 import { optics } from './optics.js'
-import { desert, height } from './vesper.js'
+import { interior } from './interior.js'
+import { barrage } from './barrage.js'
 import { launchSite } from './vehicle.js'
 import { missionControl } from './mission-control.js'
 import { deck } from './cabin.js'
-import { controls, pathDisplay, durations, trajectory } from './navigation.js'
+import { controls, durations, trajectory } from './navigation.js'
 import { mixer } from './sound.js'
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map((o) => [o.id, o]))
 const canvas = ui.world,
@@ -22,15 +23,14 @@ const show = (o, b) => {
   o.style.display = b ? '' : 'none'
 }
 const audio = mixer(),
-  input = controls(canvas, ui),
-  drawPath = pathDisplay(ui.orbit)
+  input = controls(canvas, ui)
 let ready = false,
   began = false,
   active = false,
   done = false,
   quality = 0,
   resScale = 1
-let command, scene, camera, renderer, sky, city, people, post, site, cabin, arid, hemi, sun
+let command, scene, camera, renderer, sky, city, people, post, site, cabin, abyss, volley, hemi, sun
 let flightYaw = 0,
   time = 0,
   zoom = 0,
@@ -42,11 +42,9 @@ let flightYaw = 0,
   look = 0,
   pitch = 0.26,
   roll = 0,
-  hold = 0,
   fade = 1,
   power = 0,
   heat = 0,
-  burn = 0,
   deploy = 0,
   shake = 0,
   flight = false
@@ -60,17 +58,9 @@ let x = 0,
   err = 0,
   acc = 0,
   total = 0,
-  vertical = 0,
-  landed = false,
-  brake = 0,
-  arming = 0,
-  warning = '',
   cooldown = 0,
-  retry = 0,
-  resetting = 0
-let approachScale = 1,
-  gimbals = [0.19, 0.81],
-  goals = [0.68, 0.29],
+  warp = 0,
+  pulse = 0,
   flags = new Set(),
   target = null,
   action = '',
@@ -84,12 +74,12 @@ const phaseNames = {
   lift: 'Launch',
   space: 'Transfer',
   entry: 'Atmospheric entry',
-  land: 'Landing',
-  walk: 'Vesper',
-  control: 'World engine',
-  end: 'Separation',
+  land: 'Breach',
+  walk: 'Core insertion',
+  control: 'Light drive',
+  end: 'Aftermath',
 }
-const flightSet = new Set(['lift', 'space', 'entry', 'land'])
+const flightSet = new Set(['lift', 'space', 'entry', 'land', 'walk', 'control', 'end'])
 const key = (s) => '<kbd>' + s + '</kbd>'
 const walkKeys = key('W A S D') + ' Move &nbsp; ' + key('Shift') + ' Run &nbsp; ' + key('Mouse') + ' Look'
 const flyKeys = key('W A S D') + ' Steer &nbsp; ' + key('Mouse') + ' Look &nbsp; ' + key('R') + ' Center view'
@@ -114,22 +104,15 @@ function at(id, when, fn) {
   once(id, age >= when, fn)
 }
 function change(next) {
-  if (next === 'land') {
-    body.classList.remove('clean')
-    // Sustained alignment reduces lateral error delivered to the terminal approach.
-    const precision = total > 0 ? acc / total : 0.5
-    approachScale = clamp(1.28 - 0.56 * precision - 0.11 * Math.min(2, retry), 0.68, 1.24)
-  }
+  warp = pulse = 0
   phase = next
   age = 0
   p = 0
-  hold = 0
   flags.clear()
   cooldown = 0
   cue = ''
   flight = flightSet.has(next)
-  warning = ''
-  resetting = 0
+
   if (people.hands.parent !== (flight ? cabin.root : camera)) (flight ? cabin.root : camera).add(people.hands)
   cabin.root.visible = flight
   if (next === 'street') {
@@ -139,13 +122,14 @@ function change(next) {
     look = 0
     pitch = 0.26
     speed = steps = zoom = 0
+    aimX = aimY = err = 0
     roll = 0
-    burn = deploy = arming = 0
+    deploy = 0
     body.classList.remove('clean')
-    gimbals = [0.19, 0.81]
+
     vx = vz = 0
     acc = total = 0
-    retry = 0
+
     if (began) {
       audio.stop()
       audio.heli(true)
@@ -179,64 +163,35 @@ function change(next) {
     aimX = aimY = 0
   }
   if (next === 'land') {
+    body.classList.remove('clean')
     audio.bed('burn', 0.29, 0.71, 1.6, 7, 1400, 22)
     audio.say('mara', 4)
-    y = 420
-    x = -9 * approachScale
-    z = 14 * approachScale
-    vx = 0.15
-    vz = -0.16
-    vertical = 34
-    landed = false
-    brake = 0
-    aimX = aimY = 0
-    look = 0
-    pitch = 0
+    look = pitch = 0
+    audio.bed('wind', 0.39, 0.66, 2)
   }
   if (next === 'walk') {
-    x = 0
-    y = 1.7
-    z = 5
-    vx = vz = 0
-    speed = 0
-    pitch = 0.19
-    look = 0
+    deploy = 0
+    look = pitch = 0
+    body.classList.remove('clean')
     audio.say('mara', 5)
-    audio.bed('wind', 0.76)
-    audio.bed('burn', 0)
-    audio.bed('score', 0.32, 1, 3, 10)
+    audio.bed('burn', 0.17, 0.55, 1)
+    audio.bed('wind', 0.23, 0.56, 1)
   }
   if (next === 'control') {
-    body.classList.remove('clean')
-    audio.bed('wind', 0.42, 1, 1, 0, 2700)
-    audio.bed('score', 0.49, 1, 1.4, 22)
-    audio.tick(720, 0.22)
+    audio.bed('burn', 0.92, 1.47, 0.5, 4)
+    audio.bed('wind', 0.69, 1.8, 0.4)
+    audio.impact(3.3, 112, 1.8)
+    audio.fx('hatch', 0.3, 1.8)
   }
   if (next === 'end') {
-    audio.bed('burn', 0, 1, 2)
-    audio.bed('wind', 0)
-    audio.bed('score', 0.69, 1, 1, 40)
-    look = pitch = 0
+    audio.bed('burn', 0, 1, 0.5)
+    audio.bed('wind', 0, 1, 0.4)
+    audio.bed('score', 0.52, 1, 1, 40)
+    look = pitch = roll = 0
+    audio.say('mara', 7)
   }
 }
 function stepWalk(dt, act) {
-  const desert = phase === 'walk'
-  if (desert && arming > 0) {
-    arming += dt
-    deploy = sm(0, 4.5, arming)
-    shake = 0.5 * Math.sin(deploy * pi)
-    pitch = mix(pitch, 0.38, 1 - Math.exp(-dt * 3))
-    look = mix(look, 0, 1 - Math.exp(-dt * 3))
-    objective('05  /  VESPER', 'Bore through the crust')
-    cue = 'ANCHOR DEPTH   ' + Math.round(64 * deploy) + ' M'
-    if (arming >= 4.5) {
-      arming = 0
-      audio.bed('burn', 0)
-      audio.impact(2, 170, 0.8)
-      change('control')
-    }
-    return
-  }
   let f = input.y,
     l = input.x,
     m = Math.max(1, Math.hypot(l, f)),
@@ -246,35 +201,24 @@ function stepWalk(dt, act) {
   vz = mix(vz, (-f * Math.cos(look) - l * Math.sin(look)) * rate, follow)
   x += vx * dt
   z += vz * dt
-  if (desert) {
-    x = clamp(x, -14, 14)
-    z = clamp(z, -19.02, 17)
-  } else {
+  {
     x = clamp(x, -(z < -52 ? 3.7 : 1.46), z < -52 ? 3.7 : 1.46)
     z = clamp(z, -59.8, 48)
   }
   speed = Math.hypot(vx, vz)
   steps += speed * dt * 2.04
-  y = 1.69 + (desert ? height(x, z) : 0) + Math.sin(steps * 1.76) * clamp(speed / 4) * 0.035
-  audio.foot(time, speed, desert)
+  y = 1.69 + Math.sin(steps * 1.76) * clamp(speed / 4) * 0.035
+  audio.foot(time, speed, false)
   keys = walkKeys + (age < 8 ? ' &nbsp; ' + key('Z') + ' Zoom' : '')
-  if (desert) {
-    fade = sm(0, 1.1, age)
-    at(1, 6.3, () => audio.say('vale', 4))
-    let d = Math.hypot(x, z + 19.7)
-    objective('05  /  VESPER    ·    SALT BASIN', 'Anchor the world engine')
-    if (d > 3.2) mark(0, 2.2, -19.75, d)
-    else {
-      hold = clamp(hold + (input.held ? dt : -dt * 2))
-      prompt('Hold to deploy anchors', 'E', hold)
-      if (hold >= 1) {
-        arming = 0.001
-        audio.fx('drill', 0.66)
-        audio.bed('burn', 0.43, 0.6, 0.3, 5, 380, 15)
-        audio.impact(1.5, 230, 0.7)
-      }
+  {
+    for (let strike of [4, 9]) {
+      at('s' + strike, strike - 0.87, () => audio.fx('pass', 0.62, strike === 4 ? 1 : 0.89))
+      at('hit' + strike, strike, () => {
+        audio.fx('blast', 0.85, strike === 4 ? 1 : 0.87)
+        audio.impact(2.1, 130, 1.25)
+      })
+      if (age > strike) shake += 1.55 * Math.exp(-3 * (age - strike))
     }
-  } else {
     audio.pass(time, x, z, look)
     const d = Math.hypot(x + 1.2, z + 60.95)
     objective('01  /  MANHATTAN    ·    06:12', 'Reach Meridian Space Center')
@@ -299,7 +243,7 @@ function stepBrief(dt, act) {
     y = 1.68
     look = mix(Math.atan2(Math.sin(look), Math.cos(look)), 0.26, ease)
     pitch = mix(pitch, -0.039, ease)
-    objective('02  /  LAUNCH CONTROL', 'Receive the final engine')
+    objective('02  /  LAUNCH CONTROL', 'Take the reactor key')
   } else {
     let a = sm(5.6, 9.9, age)
     x = mix(-0.77, 0, a)
@@ -351,7 +295,7 @@ function track(dt, scalar, drift) {
   }
   if (err > 0.29) flags.delete('center')
 }
-function stepFlight(dt) {
+function stepFlight(dt, act) {
   keys = flyKeys
   let base = 0,
     velocity = 0,
@@ -368,6 +312,8 @@ function stepFlight(dt) {
       audio.bed('burn', 0.88, 1, 0.23)
       audio.impact(2, 100, 1)
     })
+    at('rocket', 7.3, () => audio.fx('pass', 0.36, 1.24))
+    at('sky', 14.6, () => audio.fx('pass', 0.23, 1.57))
     at(2, 8.6, () => audio.say('vale', 3))
     if (f > 0) {
       track(dt, f * 0.42, 0.04)
@@ -391,17 +337,32 @@ function stepFlight(dt) {
     power = 0.19 + 0.63 * Math.sin(pi * p) ** 2
     heat = 0.14
     velocity = 2370 + Math.sin(pi * p) * 8342
+    for (let moment of [1, 9.4, 14.35, 19.73]) {
+      at('intercept' + moment, moment, () => {
+        audio.fx('pass', 0.16, 0.9 + 0.21 * Math.cos(moment))
+        if (err > 0.39) {
+          flags.add('hit' + moment)
+          audio.fx('blast', 0.33, 1.31)
+          audio.impact(1.6, 148, 0.93)
+        } else audio.impact(0.62, 181, 0.57)
+      })
+      if (flags.has('hit' + moment) && age - moment < 1.38) {
+        const j = Math.exp(-(age - moment) * 3.2)
+        shake = j * 1.42
+        heat += 0.62 * j
+        cue = 'SHIELD HIT'
+      }
+    }
     at(1, 2.66, () => audio.say('mara', 2))
     if (p >= 1) change('entry')
   } else if (phase === 'entry') {
-    objective('04  /  VESPER', 'Keep the shield aligned')
+    objective('04  /  SECOND EARTH', 'Keep the shield aligned')
     track(dt, p, 0.115)
-    base = -0.33 * sm(0, 0.93, p)
-    y = 420 + 15580 * (1 - p) ** 2.15
-    const trim = clamp(1.28 - (0.56 * acc) / Math.max(0.1, total), 0.68, 1.24)
-    x = aimX * 260 * (1 - p) - 9 * trim
-    z = 14 * trim + 1460 * (1 - p) ** 1.46
-    velocity = 1522 * (1 - p) ** 1.15 + 34
+    base = -1.548 * sm(0.26, 0.98, p)
+    y = 420 + 14040 * (1 - p) ** 2.15 + 1540 * (1 - p)
+    x = aimX * 155 * (1 - p)
+    z = 1460 * (1 - p) ** 1.68
+    velocity = 1372 * (1 - p) ** 1.15 + 70
     heat = clamp(0.12 + (0.65 + Math.min(0.38, err * 0.42)) * Math.sin(pi * p))
     shake = heat * 0.88
     power = 0.23 + 0.52 * sm(0.4, 1, p)
@@ -414,77 +375,112 @@ function stepFlight(dt) {
     }
     if (p >= 1) change('land')
   } else {
-    objective('04  /  SALT BASIN', 'Align and brake for touchdown')
-    keys = key('W A S D') + ' Steer &nbsp; ' + key('Space') + ' Brake'
-    if (!landed && !resetting) {
-      let force = input.held ? 1 : 0
-      brake = mix(brake, force, 1 - Math.exp(-dt * 5))
-      vx += dt * (input.x * 6.1 + Math.sin(age * 0.91) * 0.5 + 0.23 - vx * 1.65)
-      vz += dt * (-input.y * 6.1 + Math.sin(age * 0.66) * 0.44 - vz * 1.65)
-      x = clamp(x + vx * dt, -33, 33)
-      z = clamp(z + vz * dt, -33, 33)
-      let terminal = (10 + 24 * sm(0, 255, y)) * (1 - 0.85 * brake)
-      vertical = mix(vertical, terminal, 1 - Math.exp(-dt * 1.94))
-      y -= vertical * dt
-      if (y <= 3) {
-        y = 3
-        if (Math.hypot(x, z) > 5.6 || vertical > 5.2) {
-          resetting = age
-          retry++
-          warning = vertical > 5.2 ? 'Hard landing · Hold brake below 35 m' : 'Off target · Center the diamond'
-          audio.impact(2.1, 100, 1.3)
-        } else {
-          landed = true
+    base = -1.548
+    keys = ''
+    x = z = 0
+    y = -4200
+    roll *= Math.exp(-dt * 4)
+    if (phase === 'land') {
+      const layer = p < 0.29 ? 'CRUST' : p < 0.7 ? 'MANTLE' : 'OUTER CORE'
+      objective('05  /  ' + layer, 'Guide the ship through the breach')
+      keys = flyKeys
+      track(dt, p * 1.53, 0.15)
+      const d = p * p * (3 - 2 * p) + 0.4 * p * (1 - p) ** 2
+      y = 420 - 4620 * d
+      velocity = 192.5 * (6 * p * (1 - p) + 0.4 * (1 - p) * (1 - 3 * p))
+      x = aimX * 96 * Math.sin(pi * p)
+      z = -aimY * 96 * Math.sin(pi * p)
+      heat = 0.22 + 0.48 * p + 0.2 * clamp(err)
+      power = 0.45 + 0.23 * Math.sin(p * 16)
+      shake = 0.16 + heat * 0.34
+      readout =
+        (y > 0 ? 'ALT   ' + Math.round(y) + ' M' : 'DEPTH   ' + Math.round(-y * 1.19) + ' KM') + '\n' + layer
+      for (let [id, t] of [
+        [1, 7],
+        [2, 16.8],
+      ])
+        at(id, t, () => {
+          audio.impact(1.9, 124, 0.88)
+          audio.fx('pass', 0.47, 0.67)
+        })
+      if (p >= 1) change('walk')
+    } else if (phase === 'walk') {
+      heat = 0.4
+      power = 0.12
+      objective('06  /  INNER CORE', deploy === 1 ? 'Escape to orbit' : 'Deliver the reactor')
+      if (!flags.has('released')) {
+        prompt('Release reactor')
+        if (act) {
+          flags.add('released')
           cooldown = age
-          audio.impact(1.9, 172, 0.69)
-          audio.bed('burn', 0, 1, 2)
+          audio.fx('hatch', 0.65)
+          audio.impact(2, 310, 0.52)
         }
       }
+      if (flags.has('released')) {
+        const elapsed = age - cooldown
+        deploy = clamp(elapsed / 5)
+        if (deploy < 1) cue = 'REACTOR FREE   /   ' + Math.round(208 * (1 - deploy ** 2)) + ' M'
+        else {
+          once('contact', true, () => {
+            audio.say('mara', 6)
+            audio.impact(2.1, 159, 1.2)
+            audio.bed('burn', 0.48, 0.77, 0.55)
+          })
+          pulse = Math.exp(-3 * (elapsed - 5))
+          shake = 0.32 + pulse
+          prompt('Engage light drive', 'Space')
+          if (act) change('control')
+        }
+      }
+    } else if (phase === 'control') {
+      objective('07  /  LIGHT DRIVE', 'Returning to orbit')
+      warp = sm(0, 0.39, p)
+      y = -4200 + 20500 * p ** 3
+      velocity = 12300 * p * p
+      power = 1
+      heat = 0.74 * (1 - p)
+      shake = 0.6 + 0.46 * Math.sin(pi * p)
+      pulse = sm(0.81, 1, p) * 2
+      at('jump', 1.75, () => audio.fx('pass', 1, 0.63))
+      if (p >= 1) change('end')
+    } else if (phase === 'end') {
+      base = -0.78
+      y = 30000
+      heat = roll = pitch = look = 0
+      pulse = 2 * (1 - sm(0, 0.77, age)) + 1.7 * Math.exp(-((age - 12) ** 2) / 0.125)
+      shake = 0.8 * Math.exp(-Math.abs(age - 12.38) * 1.7)
+      at('wave', 2.22, () => audio.impact(2, 97, 1.73))
+      at('collapse', 8.8, () => {
+        audio.bed('score', 0.06, 1, 1)
+        audio.fx('pass', 0.59, 0.49)
+      })
+      at('burst', 12.04, () => {
+        audio.fx('blast', 0.87, 0.56)
+        audio.impact(3.6, 97, 1.98)
+        audio.bed('score', 0.6, 1, 2, 47)
+      })
+      if (age >= 22 && !done) {
+        done = true
+        active = input.active = false
+        body.className = 'complete'
+        document.exitPointerLock?.()
+        set(
+          ui.results,
+          'REACTOR DELIVERED &nbsp; · &nbsp; GUIDANCE ' +
+            Math.round((100 * acc) / Math.max(0.1, total)) +
+            '%',
+        )
+      }
     }
-    power = landed ? 0.044 : 0.25 + 0.68 * brake
-    velocity = landed ? 0 : vertical
-    shake = power * 0.29
-    heat = 0.15
-    base = mix(0.083, -0.31, sm(4, 130, y))
-    roll = mix(roll, -0.041 * vx, 1 - Math.exp(-dt * 5))
-    once('payload', y < 17, () => {
-      audio.impact(1.61, 136, 0.74)
-      audio.tick(780, 0.13)
-    })
-    let d = Math.hypot(x, z),
-      s = Math.min(innerWidth, innerHeight) * 0.012
-    show(ui.tracking, !landed && !resetting)
-    ui.bracket.style.width = ui.bracket.style.height = s * 11.2 + 'px'
-    ui.bracket.style.left = ui.bracket.style.top = 0
-    ui.bracket.style.color = d < 5.6 ? '#8fffe0' : '#fff9'
-    ui.cursor.style.left = x * s + 'px'
-    ui.cursor.style.top = z * s + 'px'
-    cue = landed
-      ? 'CONTACT   /   ENGINES OFF'
-      : resetting
-        ? warning
-        : y < 45
-          ? 'HOLD BRAKE   ·   BELOW 5 M/S'
-          : d < 5.6
-            ? 'ON TARGET   ·   BRAKE BELOW 35 M'
-            : 'CENTER THE DIAMOND'
-    readout =
-      'ALT   ' + Math.round(y - 3) + ' M\nSINK   ' + velocity.toFixed(1) + ' M/S\nDRIFT   ' + d.toFixed(1) + ' M'
-    if (landed) {
-      fade = 1 - sm(cooldown + 0.6, cooldown + 1.94, age)
-      if (age > cooldown + 2) change('walk')
-    }
-    if (resetting) {
-      fade = 1 - sm(resetting + 0.86, resetting + 2.27, age)
-      if (age > resetting + 2.34) change('land')
-    }
-    if (retry && age < 0.9) fade = sm(0, 0.86, age)
+    look *= Math.exp(-dt * 2)
+    pitch *= Math.exp(-dt * 2)
   }
   look = mix(look, 0, dt * 0.16)
   pitch = mix(pitch, 0, dt * 0.16)
   if (phase === 'lift' || phase === 'entry' || phase === 'space') {
-    base += aimY * 0.135
-    heading -= aimX * 0.19
+    base += aimY * 0.135 * (phase === 'entry' ? 1 - p : 1)
+    heading -= aimX * 0.19 * (phase === 'entry' ? 1 - p : 1)
   }
   cabin.root.position.set(x, y, z)
   cabin.update(time, phase, y, velocity, heat, power, roll, base)
@@ -492,89 +488,15 @@ function stepFlight(dt) {
   flightYaw = heading
   return base
 }
-function stepControl(dt) {
-  let locked = gimbals.every((q, j) => Math.abs(q - goals[j]) < 0.052)
-  if (burn === 0) {
-    gimbals[0] = clamp(gimbals[0] + input.x * 0.253 * dt, 0.02, 0.98)
-    gimbals[1] = clamp(gimbals[1] + input.y * 0.253 * dt, 0.02, 0.98)
-    locked = gimbals.every((q, j) => Math.abs(q - goals[j]) < 0.052)
-    if (locked && !flags.has(1)) {
-      audio.tick(1030, 0.33)
-      flags.add(1)
-    }
-    if (!locked) flags.delete(1)
-    objective(
-      '06  /  DUAL THRUST',
-      locked ? 'Hold to ignite both engines' : 'Move both markers into the green arcs',
-    )
-    hold = clamp(hold + (input.held && locked ? dt * 0.56 : -dt))
-    keys = touch ? 'Use the stick to trim both orbits' : key('A D') + ' Earth &nbsp; ' + key('W S') + ' Vesper'
-    if (locked) {
-      prompt('Hold to fire', 'Space', hold)
-      ui.action.style.top = '87%'
-    }
-    drawPath(time, gimbals, goals, hold)
-    if (hold >= 1) {
-      burn = 0.001
-      cooldown = age
-      audio.bed('burn', 0.95, 0.67, 0.36)
-      audio.impact(2.2, 130, 1.2)
-    }
-  } else {
-    let s = age - cooldown
-    burn = sm(0, 2, s) + 0.001
-    shake = burn * 0.97
-    pitch = mix(0.35, 1.11, sm(0.02, 3.5, s))
-    objective('06  /  DUAL THRUST', 'Separating worlds')
-    fade = 1 - sm(4.3, 5.16, s)
-    if (s > 5.23) change('end')
-  }
-}
-function stepEnd() {
-  x = y = z = 0
-  roll = 0
-  pitch = look = 0
-  fade = sm(0, 1.26, age)
-  at(1, 1.56, () => audio.say('vale', 5))
-  at(2, 10.74, () => audio.say('mara', 6))
-  if (age >= 17 && !done) {
-    done = true
-    active = false
-    input.active = false
-    body.className = 'complete'
-    document.exitPointerLock?.()
-    set(
-      ui.results,
-      'GUIDANCE ' +
-        Math.round((100 * acc) / Math.max(0.1, total)) +
-        '% &nbsp; · &nbsp; ' +
-        (retry + 1) +
-        ' LANDING ' +
-        (retry ? 'ATTEMPTS' : 'ATTEMPT'),
-    )
-  }
-}
 function renderUI() {
-  const see = phase !== 'end'
+  const see = phase !== 'end' && phase !== 'control'
   show(ui.touch, see)
   if (touch)
-    set(
-      ui.hand,
-      phase === 'land'
-        ? 'BRAKE'
-        : phase === 'control'
-          ? 'FIRE'
-          : phase === 'walk'
-            ? 'DRILL'
-            : phase === 'brief'
-              ? 'BOARD'
-              : 'ACT',
-    )
+    set(ui.hand, phase === 'walk' ? (deploy === 1 ? 'JUMP' : 'DROP') : phase === 'brief' ? 'BOARD' : 'ACT')
   show(ui.objective, see)
   show(ui.target, !!target)
   show(ui.action, !!action)
-  show(ui.orbit, phase === 'control' && !burn)
-  show(ui.center, (phase === 'street' || phase === 'walk') && !arming)
+  show(ui.center, phase === 'street')
   set(ui.cue, cue)
   set(ui.readout, readout)
   set(ui.keys, keys)
@@ -607,7 +529,7 @@ function frame(dt) {
   if (active || done) {
     age += dt
     p = clamp(age / (durations[phase] || 1))
-    if (phase === 'street' || phase === 'walk' || flight) {
+    if (phase === 'street' || flight) {
       const sensitivity = 0.0021 * (1 - 0.5 * zoom)
       look -= input.dx * sensitivity
       pitch -= input.dy * sensitivity
@@ -618,11 +540,9 @@ function frame(dt) {
     }
     input.resetDelta()
     let act = input.consume()
-    if (phase === 'street' || phase === 'walk') stepWalk(dt, act)
+    if (phase === 'street') stepWalk(dt, act)
     else if (phase === 'brief') stepBrief(dt, act)
-    else if (flight) base = stepFlight(dt)
-    else if (phase === 'control') stepControl(dt)
-    else if (phase === 'end') stepEnd()
+    else if (flight) base = stepFlight(dt, act)
   } else if (!began) {
     look = 0.008 * Math.sin(time * 0.195)
     pitch = 0.26 + 0.005 * Math.sin(time * 0.43)
@@ -632,8 +552,8 @@ function frame(dt) {
   let night = earth ? sm(800, 14400, y) : 1,
     space = orbital ? 1 : sm(900, 13500, y)
   if (!flight) roll = 0
-  zoom = mix(zoom, active && input.zoom && (phase === 'street' || phase === 'walk') ? 1 : 0, 1 - Math.exp(-dt * 9))
-  const bob = phase === 'street' || phase === 'walk' ? Math.sin(steps) * clamp(speed / 6) * 0.019 : 0
+  zoom = mix(zoom, active && input.zoom && phase === 'street' ? 1 : 0, 1 - Math.exp(-dt * 9))
+  const bob = phase === 'street' ? Math.sin(steps) * clamp(speed / 6) * 0.019 : 0
   const j = () => shake * (Math.random() - 0.5)
   camera.position.set(x + bob + j() * 0.022, y + j() * 0.019, z + j() * 0.01)
   camera.rotation.set(
@@ -643,7 +563,8 @@ function frame(dt) {
     'YXZ',
   )
   camera.fov =
-    70 -
+    70 +
+    warp * 32 -
     zoom * 29 -
     (phase === 'brief' ? 23 * sm(0, 1.44, age) * (1 - sm(5.06, 6.43, age)) : 0) +
     (flight ? power * 3.1 : clamp(speed / 7.8) * 3) +
@@ -653,12 +574,13 @@ function frame(dt) {
   camera.updateMatrixWorld()
   city.group.visible = earth && y < 3600
   site.root.visible = earth && phase !== 'lift'
-  arid.root.visible = !earth && !orbital && y < 3580
-  if (city.group.visible) city.update(time, dt, camera)
+  abyss.root.visible = ['entry', 'land', 'walk', 'control'].includes(phase) && y < 10400
+  if (city.group.visible) city.update(time, dt, camera, phase === 'street' ? (began ? age : -1) : 90)
+  volley(time, phase, age, camera)
   command.root.visible = earth && y < 270
   if (command.root.visible) command.update(time)
   if (site.root.visible) site.update(time)
-  if (arid.root.visible) arid.update(time, dt, camera, deploy, burn, phase, age)
+  if (abyss.root.visible) abyss.update(time, camera, deploy, phase, dt)
   people.update(time, dt, camera, phase, speed, audio.level('vale'), audio.level('mara'), input)
 
   scene.fog.color.setHex(earth ? 0xffcf9f : 0xad8d83)
@@ -676,12 +598,32 @@ function frame(dt) {
   renderer.toneMappingExposure = mix(1.04, 0.98, night)
   sky.update(time, dt, camera, phase, p)
   let fire = phase === 'entry' ? heat * 0.79 : 0
-  post.setJets(arid.tender, phase === 'land', camera)
+  if (abyss.root.visible && y < 170) {
+    sun.color.setHex(y < -2800 ? 0xffae57 : 0xff714d)
+    sun.intensity = 2.3 + Math.sin(time * 9) * 0.22
+    sun.position.copy(sun.target.position).add(V(25, -100, 16))
+    hemi.groundColor.setHex(0xff8c52)
+    hemi.color.setHex(0x747e98)
+    scene.fog.density = 0.001
+  }
+  if (phase === 'end') {
+    hemi.intensity += pulse * 3
+    sun.intensity += pulse * 8
+  }
+  if (phase === 'walk' && deploy === 1) {
+    hemi.groundColor.setHex(0x71ecff)
+    sun.color.setHex(0x429dff)
+    sun.intensity = 3 + Math.sin(time * 21) * 0.62
+  }
+
   post.render(scene, camera, time, {
     fire,
     night,
     fade,
-    flame: phase === 'control' ? burn : 0,
+    warp,
+    pulse,
+    wave: phase === 'end' ? (age - 12) * 0.55 : -1,
+    flame: phase === 'walk' ? deploy * (1 - deploy) * 4 : 0,
     chrom: 0.032 + 0.64 * shake,
     boost: shake * 0.6,
   })
@@ -745,7 +687,8 @@ function pause() {
         ' near Vale.',
       brief: 'Listen to Vale and follow the launch crew. Use ' + act + ' to board when the pad is ready.',
       lift:
-        steer + ' to match the orange diamond to the flight ring. The ring turns green when you are on course.',
+        steer +
+        ' to match the orange diamond to the flight ring. The ring turns green when you are on course.',
       space:
         steer +
         ' to guide the ship. ' +
@@ -753,21 +696,12 @@ function pause() {
           ? 'Drag outside the stick to look around.'
           : 'Move the mouse to look around. Press R to center the view.'),
       entry:
-        steer + ' to keep the diamond inside the ring. Straying too far from the entry path heats the shield.',
-      land:
         steer +
-        ' to center the diamond. Below 35 metres, hold ' +
-        (touch ? 'Brake' : 'Space') +
-        ' to keep the descent below 5 metres per second.',
-      walk: 'Follow the marker to the pedestal. Hold ' + act + ' to anchor the engine in solid rock.',
-      control:
-        (touch
-          ? 'Move the stick left or right for Earth and up or down for Vesper.'
-          : 'Use A and D for Earth and W and S for Vesper.') +
-        ' Move both dots into the green arcs and hold ' +
-        (touch ? 'Fire' : 'Space') +
-        '.',
-      end: 'The two worlds are separating.',
+        ' to keep the diamond inside the ring. Straying too far from the entry path heats the shield.',
+      land: steer + ' to follow the ring down through the breach.',
+      walk: 'Use ' + act + ' to release the reactor. Once it reaches the core, press again to jump to orbit.',
+      control: 'The light drive is active.',
+      end: 'Watch the second Earth collapse.',
     }[phase],
   )
 }
@@ -822,8 +756,7 @@ async function start() {
     finish = resolve
   })
   const missing = []
-  const firstScene = (url) =>
-    !/\/(sand(?:-[nr])?\.jpg|basalt(?:-[nr])?\.jpg|earth\.png|ocean-weather\.webp)$/.test(url)
+  const firstScene = (url) => !/\/(basalt(?:-[nr])?\.jpg|earth\.png|ocean-weather\.webp)$/.test(url)
   const manager = T.DefaultLoadingManager
   const startItem = manager.itemStart.bind(manager)
   manager.itemStart = (url) => {
@@ -848,7 +781,12 @@ async function start() {
     if (firstScene(url)) missing.push(url)
     else console.warn('Destination texture unavailable', url)
   }
-  renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', alpha: false })
+  renderer = new T.WebGLRenderer({
+    canvas,
+    antialias: false,
+    powerPreference: 'high-performance',
+    alpha: false,
+  })
   renderer.toneMapping = T.ACESFilmicToneMapping
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
@@ -872,14 +810,15 @@ async function start() {
   command = missionControl(scene)
   people = createPeople(scene, camera)
   cabin = deck(scene, people.mara)
-  arid = desert(scene)
+  abyss = interior(scene)
+  volley = barrage(scene)
   updateProgress()
   await Promise.all([
     people.ready,
     loading,
     audio.ready,
     document.fonts.ready,
-    bakeLight([city.group, command.root, site.root], arid.root).catch((e) => console.warn(e)),
+    bakeLight([city.group, command.root, site.root]).catch((e) => console.warn(e)),
   ])
   if (missing.length) throw Error('Missing assets ' + missing.join(', '))
   ui.loadbar.style.width = '96%'
@@ -917,7 +856,7 @@ async function start() {
     if (e.code === 'KeyF') ui.fullscreen.click()
     if (e.code === 'KeyR' && active) {
       look = 0
-      pitch = flight ? 0 : phase === 'walk' ? 0.19 : 0.26
+      pitch = flight ? 0 : 0.26
     }
     if (e.code === 'Escape' && active) {
       pause()
@@ -962,13 +901,9 @@ async function start() {
         pitch,
         err,
         heat,
-        brake,
-        vertical,
-        landed,
+        warp,
         deploy,
-        burn,
-        hold,
-        gimbals,
+
         active,
         done,
         flags: [...flags],
@@ -980,7 +915,7 @@ async function start() {
       camera,
       people,
       sky,
-      arid,
+      abyss,
       cabin,
     }
   requestAnimationFrame(loop)

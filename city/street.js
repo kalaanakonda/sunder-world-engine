@@ -38,7 +38,8 @@ function ground(b, m) {
       const z = 65.2 - j * 3
       b.deck(m.paint, 0xf1c268, s * 1.62, 0.007, z, 0.059, 0.36)
       b.deck(m.metal, iron, s * 4.05, 0.005, z, 0.18, 2.976)
-      for (let k = 0; k < 21; k++) b.deck(m.metal, 0x171b1b, s * 4.05, 0.008, z - 1.41 + k * 0.14, 0.096, 0.049)
+      for (let k = 0; k < 21; k++)
+        b.deck(m.metal, 0x171b1b, s * 4.05, 0.008, z - 1.41 + k * 0.14, 0.096, 0.049)
     }
     for (let j = 0; j < 20; j++) {
       const z = 65.2 - j * 6
@@ -214,7 +215,17 @@ function kiosk(b, m, x, z, s) {
   b.cylinder(m.hard, 0x191f1e, bx, 0.977, bz, 0.27, 0.022, 16)
   for (let i = 0; i < 19; i++) {
     const a = (i * tau) / 19
-    b.box(m.metal, 0x485452, bx + Math.cos(a) * 0.308, 0.467, bz + Math.sin(a) * 0.308, 0.043, 0.81, 0.079, -a)
+    b.box(
+      m.metal,
+      0x485452,
+      bx + Math.cos(a) * 0.308,
+      0.467,
+      bz + Math.sin(a) * 0.308,
+      0.043,
+      0.81,
+      0.079,
+      -a,
+    )
   }
 }
 function hydrant(b, m, x, z) {
@@ -288,6 +299,91 @@ function rubble(b, m) {
     b.deck(m.ink, tint(0xffffff, R(0.36, 0.68)), x, 0.019, z, w, w * 1.34, signs.press, a)
   }
 }
+
+// Fallen safety glass, spilled equipment, and little pools of ash sit outside
+// the centre lane. Keep this seed independent of the street layout.
+function aftermath(b, m) {
+  const rnd = random(7624)
+  for (const [sx, sz] of [
+    [1.2, 37],
+    [-3.5, 33],
+    [-1.45, 27],
+    [1.6, 19],
+    [2.1, 5],
+    [-1.34, 1],
+    [-3.1, -12],
+    [1.56, -21],
+    [-1.21, -28],
+    [3.2, -35],
+    [1.11, -46],
+  ]) {
+    for (let j = 0; j < 53; j++) {
+      const a = rnd(0, tau),
+        dist = rnd() ** 2
+      const x = sx + Math.sin(a) * 0.98 * dist,
+        z = sz + Math.cos(a) * 2.22 * dist
+      const w = rnd(0.027, 0.135) * (1.3 - 0.63 * dist)
+      if (j % 7 === 0) {
+        b.deck(m.ao, 0xffffff, x, 0.012, z, w * 5.3, w * 2.5, undefined, a)
+        b.box(m.simple, tint(0x413834, rnd(0.38, 2.1)), x, 0.022, z, w, 0.034, w * 0.7, a)
+      } else {
+        const q = rnd(0, tau)
+        const point = (r, d, h) => V(x + r * Math.cos(d), h, z - r * Math.sin(d))
+        b.tri(
+          m.metal,
+          tint(j % 4 ? 0xbad7d8 : 0x393939, rnd(0.27, 1.06)),
+          point(w, q, 0.016),
+          point(w * 0.46, q + 2.3, rnd(0.017, 0.036)),
+          point(w * 0.89, q + 3.9, 0.017),
+        )
+      }
+    }
+  }
+  for (const [x, z, c] of [
+    [4.49, 34.75, 0xb55321],
+    [-4.52, 24.6, 0x45585a],
+    [4.62, 13.45, 0x918266],
+    [-4.64, -0.27, 0xac471d],
+    [4.58, -24.1, 0x474437],
+    [-4.61, -39, 0x99542b],
+  ]) {
+    const a = rnd(-0.44, 0.44),
+      u = Math.cos(a),
+      v = Math.sin(a)
+    function panel(color, dx, y, dz, w, h, d) {
+      b.box(m.hard, color, x + dx * u + dz * v, y, z + dz * u - dx * v, w, h, d, a)
+    }
+    const black = 0x282827
+    b.deck(m.ao, 0xffffff, x, 0.013, z, 1.19, 1.65, undefined, a)
+    panel(c, 0, 0.16, 0, 0.48, 0.26, 0.73)
+    panel(black, 0, 0.184, 0, 0.491, 0.029, 0.745)
+    panel(0xb6ac99, 0, 0.292, 0.03, 0.136, 0.005, 0.098)
+    for (const side of [-1, 1]) {
+      panel(black, 0, 0.162, 0.224 * side, 0.498, 0.28, 0.051)
+      panel(black, 0.107 * side, 0.153, 0.385, 0.035, 0.059, 0.067)
+      panel(black, 0.15 * side, 0.073, -0.366, 0.053, 0.09, 0.06)
+      panel(0xb7ac97, 0.25 * side, 0.191, 0.224, 0.021, 0.091, 0.051)
+      for (let j = -1; j <= 1; j++) panel(c, j * 0.124, 0.292, side * 0.138, 0.051, 0.021, 0.078)
+    }
+    panel(black, 0, 0.153, 0.421, 0.24, 0.038, 0.039)
+    for (let j = 0; j < 6; j++) {
+      let px = x - Math.sign(x) * rnd(0.22, 1.04),
+        pz = z + rnd(0.27, 1.41)
+      b.deck(
+        m.ink,
+        tint(0xffffff, rnd(0.37, 0.81)),
+        px,
+        0.021 + 0.001 * j,
+        pz,
+        0.19,
+        0.261,
+        signs.press,
+        rnd(-3, 3),
+      )
+    }
+  }
+}
+
 export function promenade(group, m) {
   const roads = new Batch('Transit plaza • paving', group)
   ground(roads, m)
@@ -324,6 +420,7 @@ export function promenade(group, m) {
   streetside(trees, m)
   distantTrees(far, m)
   rubble(detail, m)
+  aftermath(detail, m)
   fixtures.finish(true, true)
   detail.finish(false, true)
   trees.finish(true, true)

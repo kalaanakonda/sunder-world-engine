@@ -72,9 +72,8 @@ int main(int argc,char**argv){
  if(argc<3)return 1;
  FILE*in=fopen(argv[1],"rb");if(!in)return 2;
  Face f;while(fread(&f,sizeof f,1,in)==1)voxelize(f);fclose(in);
- bool arid=strstr(argv[1],"vesper");
- V sun=(arid?V{.55,.185,-.818}:V{-.48,.23,-.85}).unit();
- V warm=arid?V{2.0,1.12,.74}:V{2.6,1.72,1.14};
+ V sun=(V{-.48,.23,-.85}).unit();
+ V warm=V{2.6,1.72,1.14};
  parallel(D,[&](int z){
   V axis{};for(int y=0;y<H;y++)for(int x=0;x<W;x++){
    Cell& c=cells[idx(x,y,z)];if(c.albedo.x<=0)continue;

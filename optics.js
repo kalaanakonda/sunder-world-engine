@@ -15,9 +15,9 @@ void main(){
 const final = `
 varying vec2 uv0;
 uniform sampler2D source, depthMap, b0,b1,b2,b3,b4;
-uniform float time,fire,shake,chrom,boost,fade,night,flame,low;
+uniform float warp,wave,pulse,time,fire,shake,chrom,boost,fade,night,flame,low;
 uniform vec2 px,planes;
-uniform vec3 lightPos,engine;uniform vec3 jets[4];
+uniform vec3 lightPos;
 float grain(vec2 p) {return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
 float hash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
 float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
@@ -58,16 +58,13 @@ void main(){
   flow=n2(D)*.66+n2(D*2.3+time)*.34;
   v+=normalize(v+.00001)*edge*(flow-.45)*(.029*fire+.009*boost);
  }
- if(jets[0].z>0.){
-   float q=0.;
-   for(int i=0;i<4;i++){
-    vec2 dif=(p-jets[i].xy)/jets[i].z;
-    q+=smoothstep(-1.,-.42,dif.y)*(1.-smoothstep(0.,.14,dif.y))*(1.-smoothstep(.02,.26,abs(dif.x)));
-   }
-   v+=(vec2(n2(p*100.+vec2(0.,tick)),n2(p*72.+tick))-.5)*.0054*clamp(q,0.,1.);
- }
+
+ float radial=length(v*vec2(px.y/px.x,1.));
+ float shock=wave>0.?exp(-abs(radial-wave)*36.):0.;
+ v*=1.-.095*shock;
+ if(warp>0.)v*=1.-.17*warp*radial;
  if(flame>0.){
-  vec2 D=p-engine.xy;
+  vec2 D=p-vec2(.5,.47);
   float intensity=flame*(1.-smoothstep(.011,.11,abs(D.x)))*smoothstep(-.19,0.,D.y);
   v+=vec2(n2(p*130.-vec2(0,tick)),n2(p*72.+tick))*.009*intensity;
  }
@@ -97,6 +94,16 @@ void main(){
    c+=vec3(1.,.16,.022)*rim*rim*(.54+4.*flow);
    c+=vec3(1.,.57,.18)*pow(rim,5.)*flow*7.;
  }
+ if(warp>0.){
+  vec3 streak=vec3(0.);
+  for(int i=0;i<13;i++)streak+=texture2D(source,.5+v*(1.-warp*.42*(float(i)+j)/13.)).rgb;
+  float sky=smoothstep(1.3,4.,z);
+  c=mix(c,streak/13.,warp*.85*sky);
+  float angle=atan(v.y,v.x);
+  float rays=pow(n2(vec2(angle*175.,time*3.-radial*5.)),6.);
+  c+=sky*warp*warp*vec3(.28,.82,2.)*(rays*7.+.11+exp(-radial*13.)*1.8);
+ }
+ c+=vec3(.51,.83,1.)*(pulse*pulse*(.4+exp(-radial*4.)*2.)+shock*.24);
  c*=1.-.29*smoothstep(.24,.75,r);
  gl_FragColor=vec4(c,1.);
  #include <tonemapping_fragment>
@@ -109,7 +116,12 @@ void main(){
  gl_FragColor=vec4(outC*fade,1.);
 }`
 export function optics(renderer) {
-  let options = { type: T.HalfFloatType, depthBuffer: false, minFilter: T.LinearFilter, magFilter: T.LinearFilter }
+  let options = {
+    type: T.HalfFloatType,
+    depthBuffer: false,
+    minFilter: T.LinearFilter,
+    magFilter: T.LinearFilter,
+  }
   const main = new T.WebGLRenderTarget(2, 2, {
     ...options,
     depthBuffer: true,
@@ -128,6 +140,9 @@ export function optics(renderer) {
     fire: 0,
     shake: 0,
     boost: 0,
+    warp: 0,
+    pulse: 0,
+    wave: -1,
     chrom: 0,
     fade: 1,
     flame: 0,
@@ -141,7 +156,13 @@ export function optics(renderer) {
   })
   const du = wrap({ inputTex: null, px: new T.Vector2(), threshold: 0 })
   const make = (fragmentShader, uniforms) =>
-    new T.ShaderMaterial({ vertexShader: vertex, fragmentShader, uniforms, depthTest: false, depthWrite: false })
+    new T.ShaderMaterial({
+      vertexShader: vertex,
+      fragmentShader,
+      uniforms,
+      depthTest: false,
+      depthWrite: false,
+    })
   let blur = make(down, du),
     finish = make(final, u)
   function resize(w, h, low) {
@@ -180,18 +201,5 @@ export function optics(renderer) {
     renderer.setRenderTarget(null)
     renderer.render(quad, cam)
   }
-  function setJets(tender, active, cam) {
-    const jets = u.jets.value
-    if (!active || !tender.ship.visible) {
-      jets[0].z = 0
-      return
-    }
-    for (let i = 0; i < 4; i++) {
-      const q = tender.points[i].getWorldPosition(jets[i]),
-        d = q.distanceTo(cam.position)
-      q.project(cam)
-      q.set(0.5 + q.x * 0.5, 0.5 + 0.5 * q.y, 7.5 / Math.max(d, 1))
-    }
-  }
-  return { resize, render, setJets }
+  return { resize, render }
 }

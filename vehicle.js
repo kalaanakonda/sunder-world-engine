@@ -189,7 +189,7 @@ function mist(g, count, color, alpha) {
     return s
   })
 }
-export function worldEngine(parent) {
+export function reactor(parent) {
   const root = group(parent, 0, 0, -27),
     g = group(root),
     h = hardware(),
@@ -202,7 +202,8 @@ export function worldEngine(parent) {
     box(a, j % 3 ? white : rust, 0, 2.32, 2.52, 1.19, 1.76, 0.27, 0.06)
     box(a, blue, 0, 4.21, 2.52, 1.13, 1.22, 0.4)
     for (let k = 0; k < 6; k++) box(a, nickel, 0, 3.75 + k * 0.182, 2.75, 0.96, 0.066, 0.12)
-    for (let k = -1; k <= 1; k++) pipe(a, k ? nickel : rust, [0.29 * k, 5, 2.55], [0.29 * k, 7.34, 2.55], 0.097)
+    for (let k = -1; k <= 1; k++)
+      pipe(a, k ? nickel : rust, [0.29 * k, 5, 2.55], [0.29 * k, 7.34, 2.55], 0.097)
     box(a, ice, 0, 1.32, 2.8, 0.59, 0.071, 0.08)
     if (j % 2) {
       pipe(a, ash, [0, 3, 2.52], [0, 0.32, 5.45], 0.32)
@@ -227,171 +228,6 @@ export function worldEngine(parent) {
   for (let i = 0; i < 10; i++) ring(core, rust, 0, i * 0.33 - 2.19, 0, 1.15 + i * 0.04, 0.11, 32)
   bake(core)
   bake(g)
-  const console = group(root, 0, 0, 7.25)
-  box(console, ash, 0, 0.62, 0, 1.45, 1.24, 0.74, 0.07)
-  box(console, rust, 0, 1.26, 0, 1.65, 0.23, 0.86, 0.067)
-  box(console, black, 0, 1.45, 0, 1.5, 0.43, 0.68, 0.05).rotation.x = -0.5
-  const screen = canvasTex(1024, 256, (c, w, h) => {
-    c.fillStyle = '#0d212b'
-    c.fillRect(0, 0, w, h)
-    c.fillStyle = '#ddf2ec'
-    c.font = 'bold 38px monospace'
-    c.fillText('MERIDIAN    /    WE – 01', 40, 65)
-    c.font = 'bold 88px monospace'
-    c.fillText('ANCHOR', 40, 182)
-    c.fillStyle = '#f99543'
-    for (let i = 0; i < 9; i++) c.fillRect(642 + i * 36, 105, 26, 74)
-  })
-  const scr = decal(console, screen, 0, 1.62, 0.305, 1.35, 0.36, true)
-  scr.rotation.x = -0.5
-  for (let i = -3; i <= 3; i++) box(console, i === 2 ? amber : ice, i * 0.19, 1.24, 0.444, 0.11, 0.038, 0.012)
-  for (let j of [-1, 1]) {
-    pipe(console, black, [j * 0.38, 0.18, -0.21], [j * 0.52, 0.12, -3.9], 0.072)
-    pipe(console, nickel, [j * 0.58, 0.13, 0.21], [j * 0.58, 1.25, 0.21], 0.08)
-  }
-  bake(console)
-  let cloud = mist(root, 32, 0xd5ab8b, 0.4)
-  const jet = plume(root, 0, 13.7, 0, 2.8, 140)
-  const halo = glow(root, 0xb8e3ff, 0, 14, 2.7, 23, 0)
-  const light = new T.PointLight(0x82dfff, 0, 70)
-  light.position.set(0, 16, 0)
-  root.add(light)
-  return {
-    root,
-    update(t, deploy, burn) {
-      g.position.y = -0.12 - 0.22 * deploy
-      core.position.y = 2.55 - 3.1 * deploy
-      core.rotation.y = deploy * 28
-      let dust = Math.sin(deploy * pi) * 0.84 + burn
-      cloud.forEach((s, i) => {
-        s.visible = dust > 0.001
-        if (!s.visible) return
-        let p = (t * 0.41 + i * 0.72) % 1,
-          rad = 2 + p * 10
-        s.position.set(Math.cos(i * 2.4) * rad, 1 + p, Math.sin(i * 2.4) * rad)
-        s.scale.setScalar(3 + p * 4)
-        s.material.opacity = Math.sin(pi * p) * dust * 0.52
-      })
-      jet(t, burn)
-      light.intensity = burn * 4900
-      halo.material.opacity = burn * 0.84
-    },
-  }
-}
-export function plume(parent, x, y, z, w, h) {
-  const m = new T.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    blending: T.AdditiveBlending,
-    side: T.DoubleSide,
-    uniforms: { time: { value: 0 }, power: { value: 0 } },
-    vertexShader: `varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying vec2 v;uniform float time,power;
- void main(){
- float t=v.y;float n=sin(v.x*97.+t*23.-time*14.)*sin(v.x*21.-t*41.+time*22.);
- float k=pow(1.-t,2.)*(.69+.21*n+.25*sin(47.*t-time*6.));
- gl_FragColor=vec4(mix(vec3(.29,.74,2.),vec3(3.,1.33,.38),exp(-16.*t))*5.,k*power);
- }`,
-  })
-  const a = mesh(parent, new T.CylinderGeometry(0.11 * w, w, h, 36, 1, true), m, x, y + h * 0.5, z)
-  return (t, p) => {
-    a.visible = p > 0.005
-    m.uniforms.power.value = p
-    m.uniforms.time.value = t
-  }
-}
-
-// Cargo tender. Four gimballed engines lower the world engine on tensioned lines.
-export function crane(parent) {
-  const ship = group(parent),
-    g = group(ship),
-    { ash, white, black, nickel, rust, amber, ice, blue } = hardware()
-  const cables = group(parent, 0, 10, -27),
-    jets = [],
-    plumes = [],
-    beacons = [],
-    points = []
-  box(g, ash, 0, 1, 0, 7.4, 2.1, 4.65, 0.48)
-  box(g, white, 0, 1.53, 0, 7.61, 1.48, 4.81, 0.22)
-  box(g, blue, 0, 0.91, 0, 7.72, 0.56, 4.96, 0.12)
-  box(g, black, 0, -0.21, 0, 6.84, 0.51, 4.08, 0.155)
-  box(g, rust, 0, -0.55, 0, 2.34, 0.42, 2.34, 0.085)
-  box(g, ice, 0, 0.91, 2.51, 1.6, 0.14, 0.08)
-  for (let i = 0; i < 14; i++) box(g, i % 4 ? nickel : rust, -3.28 + i * 0.5, 1.87, 2.41, 0.32, 0.68, 0.09)
-  for (let side of [-1, 1]) {
-    let x = side * 5.68
-    box(g, ash, x, 1.2, 0, 5.19, 0.85, 2.92, 0.15)
-    box(g, rust, x, 1.64, 0, 5.14, 0.11, 2.44)
-    box(g, black, side * 7.67, 1.26, 0, 1.16, 1.25, 9.31, 0.19)
-    for (let i = 0; i < 7; i++) {
-      box(g, nickel, x + (i - 3) * 0.58, 0.66, 0, 0.21, 0.36, 2.66)
-      box(g, amber, x + (i - 3) * 0.58, 0.73, 1.48, 0.22, 0.121, 0.12)
-    }
-    for (let front of [-1, 1]) {
-      let z = front * 4.52,
-        s = side * 7.76
-      pipe(g, ash, [side * 2.8, 2, front * 1.57], [s, 1.06, z], 0.215)
-      pipe(g, nickel, [side * 3, 0.16, front * 1.57], [s, 1.06, z], 0.11)
-      cyl(g, rust, s, 1.2, z, 1.04, 1.14, 2.04, 20)
-      cyl(g, white, s, 1.75, z, 1.08, 1.13, 1.31, 20)
-      cyl(g, black, s, 2.53, z, 0.79, 1.03, 0.29, 20)
-      nozzle(g, { ash, white, black, nickel, rust }, s, -1.43, z, 0.83)
-      for (let j = 0; j < 3; j++) ring(g, nickel, s, 1.64 + j * 0.29, z, 1.07, 0.07, 20)
-      let jet = group(ship, s, -1.41, z)
-      jet.rotation.z = pi + side * 0.144
-      jets.push(plume(jet, 0, 0, 0, 0.82, 12.4))
-      plumes.push(glow(ship, 0xff974c, s, -1.64, z, 6, 0.9))
-      beacons.push(glow(ship, 0xff451f, s, 2.88, z, 3, 0.6))
-      points.push(jet)
-      pipe(cables, nickel, [side * 2.84, 0, front * 1.6], [side * 2.84, 1, front * 1.6], 0.052, 6)
-    }
-  }
-  bake(g, false)
-  bake(cables, false)
-  const wash = mist(parent, 21, 0xf6be92, 0.32)
-  const flash = new T.PointLight(0xffae61, 0, 40)
-  ship.add(flash)
-  flash.position.y = -3.8
-  return {
-    points,
-    ship,
-    update(t, phase, y, engine, age) {
-      let active = phase === 'land' || phase === 'entry'
-      let height = Math.max(0, y - 17),
-        q = sm(16, 6, y)
-      ship.visible = active && y < 880 && y > 5.8
-      cables.visible = ship.visible && y > 15
-      if (!active) {
-        engine.position.set(0, 0, -27)
-        wash.forEach((s) => (s.visible = false))
-        return
-      }
-      const approach = sm(15, 340, y)
-      const ax = approach * (Math.sin(t * 0.37) * 4.8 + 12),
-        az = -27 - approach * 42
-      engine.position.set(ax, height * 0.91, az)
-
-      let azimuth = sm(14, 6, y)
-      ship.position.set(ax + azimuth * 124, height * 0.91 + 24 + q * q * 92, az - azimuth * 74)
-      ship.rotation.z = -Math.sin(pi * q) * 0.46
-      ship.rotation.x = 0.035 * Math.sin(t * 1.72)
-      cables.position.set(ax, engine.position.y + 10, az)
-      cables.scale.y = 14 * (1 - sm(17, 15, y))
-      jets.forEach((fn, i) => {
-        fn(t, 0.36 + 0.25 * Math.sin(t * 22 + i))
-        plumes[i].material.opacity = 0.6 + 0.2 * Math.sin(t * 22 + i)
-        beacons[i].material.opacity = Math.max(0, Math.sin(t * 8))
-      })
-      flash.intensity = 450 + 83 * Math.sin(t * 13)
-      let d = sm(45, 19, y) * sm(6, 15, y)
-      wash.forEach((s, i) => {
-        s.visible = d > 0.003
-        if (!s.visible) return
-        let p = (t * 0.81 + i * 0.618) % 1
-        s.position.set(ax + (i % 2 ? -1 : 1) * (6 + p * 13), 0.52 + p * 2, az + Math.sin(i) * 8)
-        s.scale.set(10 + 8 * p, 3 + p * 4, 1)
-        s.material.opacity = 0.65 * Math.sin(pi * p) * d
-      })
-    },
-  }
+  for (let i = 0; i < 5; i++) ring(root, ice, 0, 7.3 + i * 0.39, 0, 2.93 - i * 0.12, 0.1, 48)
+  return root
 }

@@ -38,7 +38,8 @@ function fuselage(b, m, strobe) {
       const glass = (i >= 6 && i <= 8 && J < 5) || (i >= 2 && i <= 5 && J >= 1 && J < 5)
       const color = glass ? 0x112330 : J >= 5 ? (J === 5 ? red : blue) : i === 1 ? red : cream
       b.quad(glass ? m.autoGlass : m.hard, color, pt(i, j), pt(i + 1, j), pt(i + 1, j + 1), pt(i, j + 1))
-      if (glass && (i === 2 || i === 4 || i === 6 || i === 8)) b.beam(m.metal, coal, pt(i, j), pt(i, j + 1), 0.058)
+      if (glass && (i === 2 || i === 4 || i === 6 || i === 8))
+        b.beam(m.metal, coal, pt(i, j), pt(i, j + 1), 0.058)
       if (glass && (j === 0 || j === 1 || j === 5 || j === 11 || j === 15))
         b.beam(m.hard, blue, pt(i, j), pt(i + 1, j), 0.056)
     }
@@ -242,18 +243,18 @@ export function drift(group, m) {
     'position',
     new T.Float32BufferAttribute(
       [
-        0, -0.54, 0, -0.31, -0.33, 0.045, -0.44, -0.016, 0.16, -0.26, 0.22, 0.079, 0, 0.5, 0.071, 0.32, 0.18, 0.15,
-        0.42, -0.09, 0.127, 0.19, -0.36, 0.038, 0, -0.06, -0.038,
+        0, -0.54, 0, -0.31, -0.33, 0.045, -0.44, -0.016, 0.16, -0.26, 0.22, 0.079, 0, 0.5, 0.071, 0.32, 0.18,
+        0.15, 0.42, -0.09, 0.127, 0.19, -0.36, 0.038, 0, -0.06, -0.038,
       ],
       3,
     ),
   )
   leaf.setIndex([8, 1, 0, 8, 2, 1, 8, 3, 2, 8, 4, 3, 8, 5, 4, 8, 6, 5, 8, 7, 6, 8, 0, 7])
   leaf.computeVertexNormals()
-  const flying = new T.InstancedMesh(leaf, new T.MeshLambertMaterial({ side: T.DoubleSide }), 79)
+  const flying = new T.InstancedMesh(leaf, new T.MeshLambertMaterial({ side: T.DoubleSide }), 418)
   const src = Array.from({ length: flying.count }, (_, i) => {
-    const sz = R(0.047, 0.16)
-    flying.setColorAt(i, tint(R() < 0.81 ? 0xcd8b3d : 0xd1c3a6, R(0.72, 1.06)))
+    const sz = R(0.075, 0.227)
+    flying.setColorAt(i, tint(R() < 0.81 ? 0xcd8b3d : 0xd1c3a6, R(0.85, 1.33)))
     return [R(-5.3, 5.3), R(0, 128), R(0, tau), sz]
   })
   flying.name = 'Leaves • gusts'
@@ -267,11 +268,16 @@ export function drift(group, m) {
       time.value = t
       for (let i = 0; i < src.length; i++) {
         const [x, z, phase, size] = src[i]
-        const a = phase + t * 0.77,
+        const a = phase + t * 1.42,
           lift = 0.5 + 0.5 * Math.sin(a)
-        const height = 0.115 + lift * lift * (0.27 + 1.17 * Math.pow(0.5 + 0.5 * Math.sin(a * 0.43), 3))
-        o.position.set(x + 1.27 * Math.sin(a * 0.69), height, ((z + 0.89 * t + 0.34 * Math.cos(a)) % 128) - 64)
-        o.rotation.set(a * 3.3, phase + 1.41 * t, a * 2.13)
+        const gust = 0.5 + 0.5 * Math.sin(t * 0.71 + z * 0.13)
+        const height = 0.13 + lift * lift * (0.52 + gust * 3.38) + 0.28 * gust
+        o.position.set(
+          x + (1.04 + 1.23 * gust) * Math.sin(a * 0.69) + gust * 0.94,
+          height,
+          ((z + 3.28 * t + 1.1 * Math.cos(a)) % 128) - 64,
+        )
+        o.rotation.set(a * 2.31, phase + 2.13 * t, a * 1.34)
         o.scale.set(size * 0.55, size, size)
         o.updateMatrix()
         flying.setMatrixAt(i, o.matrix)
