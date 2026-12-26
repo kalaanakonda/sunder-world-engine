@@ -1,0 +1,22 @@
+SUNDER  /  CHARACTER ART
+
+The original Meridian outfits, equipment, field cap, pressure gloves, flight
+controls, chair models, rigs, animation, material effects and LOD system were
+created for this game. The character data includes adapted MakeHuman assets.
+
+MakeHuman Community   |   CC0 1.0 Universal
+https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data
+https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip
+https://github.com/makehumancommunity/makehuman/blob/master/LICENSE.ASSETS.md
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Source material includes the hm08 base mesh for heads and bare hands, adult
+macrodetail morph targets, eyes and eyebrows, selected hair meshes and
+textures, and portions of the face skin textures from the CC0 system asset
+pack. Credits include the MakeHuman Team, Data Collection AB, Manuel
+Bastioni, Joel Palmius and Jonas Hauquier.
+
+The modified, reduced and posed geometry is in crew.bin and operations.bin.
+The shared texture atlas is crew.webp. The glove and stick models are in
+gloves.bin. These binary files contain little-endian indexed mesh records,
+decoded in people.js. No character-generation software runs during play.

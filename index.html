@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
+    <meta property="og:image" content="https://kalaanakonda.github.io/sunder-world-engine/cover.jpg" />
+    <meta property="og:title" content="SUNDER · The Last World Engine" />
+    <meta
+      name="description"
+      content="Cross a crowded Manhattan, fly the last world engine through two atmospheres and separate Earth and Vesper before impact. A first-person WebGL mission."
+    />
+    <meta name="theme-color" content="#090e12" />
+    <title>SUNDER · The Last World Engine</title>
+    <link rel="stylesheet" href="./ui.css" />
+    <link rel="icon" type="image/svg+xml" href="./mark.svg" />
+    <script type="importmap">
+      { "imports": { "three": "./vendor/three.module.min.js" } }
+    </script>
+  </head>
+  <body class="title loading">
+    <canvas id="world"></canvas>
+    <div id="veil"></div>
+    <header>
+      <div class="brand"><img src="mark.svg" alt="" />MERIDIAN<span>FLIGHT DIVISION</span></div>
+      <nav>
+        <button id="quality" title="Graphics quality">AUTO</button>
+        <button id="audio" title="Mute or unmute (M)" aria-label="Mute or unmute">
+          <svg viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4" /></svg>
+        </button>
+        <button id="fullscreen" title="Fullscreen (F)" aria-label="Toggle fullscreen">
+          <svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" /></svg>
+        </button>
+      </nav>
+    </header>
+    <main>
+      <div id="titlecard">
+        <div class="tag"><i></i>THE LAST WORLD ENGINE</div>
+        <h1>SUNDER</h1>
+        <div class="intro">Two worlds on a collision course.<br />One engine left to launch.</div>
+      </div>
+      <div id="paused">
+        <div class="tag">MISSION PAUSED</div>
+        <h2 id="pausedAt"></h2>
+        <div id="help"></div>
+        <div id="hotkeys">
+          P &nbsp; Pause &nbsp; / &nbsp; M &nbsp; Sound &nbsp; / &nbsp; H &nbsp; HUD &nbsp; / &nbsp; R &nbsp;
+          Center view
+        </div>
+      </div>
+      <button id="play" disabled>
+        <span id="label">PREPARING FLIGHT</span><svg viewBox="0 0 30 16"><path d="M1 8h26m-7-7 7 7-7 7" /></svg
+        ><i id="loadbar"></i>
+      </button>
+      <button id="restart">Restart mission</button>
+    </main>
+    <section id="hud">
+      <div id="objective">
+        <div id="sector"></div>
+        <div id="task"></div>
+      </div>
+      <div id="target">
+        <div class="pin"></div>
+        <span></span>
+      </div>
+      <div id="center"></div>
+      <div id="cue"></div>
+      <div id="keys"></div>
+      <div id="tracking">
+        <span id="bracket"></span>
+        <div id="cursor"></div>
+      </div>
+      <div id="readout"></div>
+      <div id="sub"></div>
+      <div id="action"><i></i><span></span></div>
+      <canvas id="orbit" width="1024" height="530"></canvas>
+      <div id="touch">
+        <button id="pauseTouch" title="Pause" aria-label="Pause">Ⅱ</button>
+        <div id="stick"><div></div></div>
+        <button id="hand">ACT</button>
+      </div>
+    </section>
+    <section id="outro">
+      <div class="tag">MISSION COMPLETE</div>
+      <h2>Two stable orbits</h2>
+      <div id="results"></div>
+      <button id="again">PLAY AGAIN &nbsp; ↗</button>
+    </section>
+    <div id="error" hidden></div>
+    <script>
+      window.addEventListener('error', (e) => {
+        if (!e.message) return
+        let el = document.getElementById('error')
+        el.hidden = false
+        el.textContent = 'Flight system error — ' + e.message
+      })
+    </script>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,18 @@
+SUNDER  /  Sky and planetary textures
+
+Earth surface
+earth.png is Blue Marble - A Seamless Image Mosaic of the Earth (WMS).
+NASA Goddard Space Flight Center, Scientific Visualization Studio.
+Reto Stöckli, NASA Earth Observatory. Enhancements by Robert Simmon.
+Data from MODIS, USGS EROS and NOAA.
+https://svs.gsfc.nasa.gov/2915/
+https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/
+Original asset
+https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a002900/a002915/bluemarble-2048.png
+
+Original procedural assets
+caldera.webp        Vesper relief, mineral deposits, polar ice and coastal lights
+jetstream.webp      Vesper storm systems
+ocean-weather.webp  Earth storm systems
+volume.bin          Tileable 96³ two-channel cloud density and erosion field
+blue-noise.bin      Spatial jitter for cloud ray integration
